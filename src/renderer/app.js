@@ -303,6 +303,8 @@ function accEmail(id) { return (state.data.accounts || []).find((a) => a.id === 
 function renderAccounts() {
   const s = state.data.settings;
   const accs = state.data.accounts || [];
+  // Accesso diretto Google visibile solo se la chiave è integrata nella build o c'è già un account collegato
+  $('#gSection').hidden = !(s.googleBuiltIn || accs.length);
   $('#gSetup').hidden = !!s.googleBuiltIn || (s.googleReady && accs.length > 0);
   $('#gClientId').value = s.googleClientId || '';
   $('#gClientSecret').value = s.googleClientSecret || '';
