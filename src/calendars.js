@@ -5,8 +5,38 @@ const ical = require('node-ical');
 
 const names = new Map();
 
-function normalizeUrl(url) {
-  return String(url).trim().replace(/^webcals?:\/\//i, 'https://');
+// Accetta anche: ID del calendario Google, link "embed" o "?cid=" di Google, webcal://
+function normalizeUrl(input) {
+  let url = String(input).trim().replace(/^webcals?:\/\//i, 'https://');
+  const gId = (id) => `https://calendar.google.com/calendar/ical/${encodeURIComponent(decodeURIComponent(id))}/public/basic.ics`;
+  if (/^[^\s/@]+@(group\.calendar\.google\.com|gmail\.com|googlemail\.com|[\w.-]+\.[a-z]{2,})$/i.test(url)) return gId(url);
+  try {
+    const u = new URL(url);
+    if (/(^|\.)calendar\.google\.com$/i.test(u.hostname) && !/\/ical\//.test(u.pathname)) {
+      const src = u.searchParams.get('src') || u.searchParams.get('cid');
+      if (src) {
+        let id = src;
+        if (u.searchParams.get('cid') && !src.includes('@')) {
+          try { id = Buffer.from(src, 'base64').toString('utf8'); } catch { /* lascia com'è */ }
+        }
+        return gId(id);
+      }
+    }
+  } catch { /* non è un URL */ }
+  return url;
+}
+
+function friendlyError(url, status) {
+  const google = /calendar\.google\.com/i.test(url);
+  if (google && status === 404 && /\/public\//.test(url)) {
+    return 'Google risponde "non trovato": questo calendario non è pubblico. Usa l\'"Indirizzo segreto in formato iCal" (Impostazioni del calendario → Integra calendario), oppure rendi pubblico il calendario.';
+  }
+  if (google && (status === 404 || status === 403)) {
+    return 'Google non concede l\'accesso a questo link. Ricopia l\'"Indirizzo segreto in formato iCal": se è stato reimpostato, quello vecchio non funziona più. Con account Google Workspace aziendali l\'amministratore può aver disattivato la condivisione esterna.';
+  }
+  if (status === 401 || status === 403) return `Accesso negato (HTTP ${status}): il link richiede un login o non è pubblicato.`;
+  if (status === 404) return 'Link non trovato (HTTP 404): controlla di averlo copiato per intero.';
+  return `Il server ha risposto con errore HTTP ${status}.`;
 }
 
 async function fetchCalendar(cal, from, to) {
@@ -15,9 +45,11 @@ async function fetchCalendar(cal, from, to) {
     headers: { 'User-Agent': 'DeskCal/0.1', Accept: 'text/calendar, */*' },
     signal: AbortSignal.timeout(30000),
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) throw new Error(friendlyError(url, res.status));
   const text = await res.text();
-  if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('Il link non restituisce un calendario iCal (.ics)');
+  if (!/BEGIN:VCALENDAR/i.test(text)) {
+    throw new Error('Il link apre una pagina web, non un calendario iCal. Serve il link che finisce con ".ics" (su Google: "Indirizzo segreto in formato iCal").');
+  }
   const parsed = ical.sync.parseICS(text);
 
   const out = [];
@@ -85,4 +117,4 @@ function lastCalendarName(url) {
   return names.get(normalizeUrl(url)) || null;
 }
 
-module.exports = { fetchCalendar, lastCalendarName };
+module.exports = { fetchCalendar, lastCalendarName, normalizeUrl };

@@ -1,7 +1,7 @@
 {
   "name": "deskcal",
   "productName": "DeskCal",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Widget desktop per Windows: calendari Google/Outlook (iCal), task e note con promemoria",
   "main": "src/main.js",
   "author": "Alessandro",
