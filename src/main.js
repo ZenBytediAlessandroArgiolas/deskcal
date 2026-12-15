@@ -213,18 +213,22 @@ function checkReminders() {
     }
   }
 
-  // Eventi di calendario: N minuti prima
+  // Eventi di calendario: N minuti prima e (facoltativo) all'inizio
   const before = Number(data.settings.eventReminderMinutes) || 0;
-  if (before > 0) {
-    for (const ev of lastEvents) {
-      if (ev.allDay) continue;
-      const diff = ev.start - now;
-      const key = `${ev.uid}|${ev.start}`;
-      if (diff > 0 && diff <= before * 60 * 1000 && !notifiedEvents.has(key)) {
-        notifiedEvents.add(key);
-        const mins = Math.round(diff / 60000);
-        notify(`📅 ${ev.title}`, `Tra ${mins} min${ev.location ? ' · ' + ev.location : ''}`);
-      }
+  for (const ev of lastEvents) {
+    if (ev.allDay) continue;
+    const diff = ev.start - now;
+    const key = `${ev.uid}|${ev.start}`;
+    const open = () => send('ui:event', key);
+    if (before > 0 && diff > 60 * 1000 && diff <= before * 60 * 1000 && !notifiedEvents.has(key)) {
+      notifiedEvents.add(key);
+      const mins = Math.round(diff / 60000);
+      notify(`📅 ${ev.title}`, `Tra ${mins} min${ev.location ? ' · ' + ev.location : ''}`, open);
+    }
+    if (data.settings.notifyAtStart && diff <= 60 * 1000 && diff > -2 * 60 * 1000 && !notifiedEvents.has(key + '|start')) {
+      notifiedEvents.add(key + '|start');
+      notifiedEvents.add(key);
+      notify(`▶️ ${ev.title}`, `Inizia ora${ev.location ? ' · ' + ev.location : ''}`, open);
     }
   }
 
@@ -313,6 +317,14 @@ ipcMain.handle('calendars:test', async (_e, url) => {
 });
 ipcMain.on('win:minimize', () => win && win.hide());
 ipcMain.on('win:openExternal', (_e, url) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); });
+// Pomodoro: la notifica di fine sessione parte dal processo principale (affidabile anche a finestra nascosta)
+let pomoTimer = null;
+ipcMain.on('pomodoro:schedule', (_e, at, title, body) => {
+  clearTimeout(pomoTimer);
+  const ms = Math.max(0, Number(at) - Date.now());
+  pomoTimer = setTimeout(() => { notify(title, body, () => send('ui:focus', { kind: 'pomodoro' })); send('pomodoro:done'); }, ms);
+});
+ipcMain.on('pomodoro:cancel', () => clearTimeout(pomoTimer));
 ipcMain.handle('notify:test', () => notify('DeskCal', 'Le notifiche funzionano 🎉'));
 
 // ---------- Avvio ----------
@@ -324,7 +336,7 @@ app.whenReady().then(() => {
   syncCalendars();
   scheduleSync();
   checkReminders();
-  reminderTimer = setInterval(checkReminders, 20 * 1000);
+  reminderTimer = setInterval(checkReminders, 15 * 1000);
 });
 
 app.on('before-quit', () => { app.isQuitting = true; clearInterval(reminderTimer); clearInterval(syncTimer); });

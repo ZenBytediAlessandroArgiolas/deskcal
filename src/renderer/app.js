@@ -58,20 +58,7 @@ function tickClock() {
   const now = new Date();
   $('#clock').textContent = fmtTime(now);
   $('#todayLabel').textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const next = state.events.find((e) => !e.allDay && e.end > now.getTime());
-  const chip = $('#nextChip');
-  if (next) {
-    const ongoing = next.start <= now.getTime();
-    const mins = Math.round((next.start - now) / 60000);
-    let when;
-    if (ongoing) when = 'in corso';
-    else if (mins < 60) when = `tra ${mins} min`;
-    else if (sameDay(next.start, now)) when = `alle ${fmtTime(next.start)}`;
-    else when = `${relDay(next.start).toLowerCase()} ${fmtTime(next.start)}`;
-    chip.innerHTML = `<span class="dot" style="background:${esc(next.color)}"></span><span>${esc(next.title)} · <b>${esc(when)}</b></span>`;
-    chip.onclick = () => openEvent(next);
-    chip.hidden = false;
-  } else chip.hidden = true;
+  renderNext();
 }
 
 // ---------- Tab ----------
@@ -109,8 +96,9 @@ function renderMonth() {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const evs = eventsOn(d);
     const colors = [...new Set(evs.map((e) => e.color))].slice(0, 3);
+    const hasTask = tasksOn(d).length > 0;
     const cls = ['day', d.getMonth() !== v.getMonth() && 'other', sameDay(d, today) && 'today', sameDay(d, state.selected) && 'selected'].filter(Boolean).join(' ');
-    html += `<button class="${cls}" data-d="${d.getTime()}" title="${evs.length ? evs.length + ' eventi' : ''}">${d.getDate()}<span class="dots">${colors.map((c) => `<i style="background:${esc(c)}"></i>`).join('')}</span></button>`;
+    html += `<button class="${cls}" data-d="${d.getTime()}" title="${evs.length ? evs.length + ' eventi' : ''}">${d.getDate()}<span class="dots">${colors.map((c) => `<i style="background:${esc(c)}"></i>`).join('')}${hasTask ? '<i class="tk"></i>' : ''}</span></button>`;
   }
   $('#monthGrid').innerHTML = html;
 }
@@ -126,13 +114,28 @@ function eventRow(ev) {
   </div>`;
 }
 
+function tasksOn(day) {
+  const s = startOfDay(day).getTime();
+  return state.data.tasks.filter((t) => t.due && !t.done && new Date(t.due).getTime() >= s && new Date(t.due).getTime() < s + DAY);
+}
+
+function taskRow(t) {
+  return `<div class="event task-ev" data-task="${esc(t.id)}" title="Trascina per spostare">
+    <span class="bar tk"></span>
+    <div class="time">${fmtTime(t.due)}</div>
+    <div class="info"><div class="t">☐ ${esc(t.title)}</div><div class="s">Task</div></div>
+  </div>`;
+}
+
 function renderAgenda() {
   const sel = state.selected;
   let html = `<h4>${esc(relDay(sel))}</h4>`;
   const dayEvs = eventsOn(sel);
-  if (!state.data.calendars.length) {
+  const dayTasks = tasksOn(sel);
+  html += dayTasks.map(taskRow).join('');
+  if (!state.data.calendars.length && !dayTasks.length) {
     html += `<div class="empty"><span class="big">📅</span>Nessun calendario collegato.<br><button class="pill-btn" id="emptyAddCal" style="margin-top:8px">Aggiungi un calendario</button></div>`;
-  } else if (!dayEvs.length) {
+  } else if (!dayEvs.length && !dayTasks.length) {
     html += `<div class="empty"><span class="big">☀️</span>Giornata libera</div>`;
   } else html += dayEvs.map(eventRow).join('');
 
@@ -149,6 +152,7 @@ function renderAgenda() {
     }).join('');
   }
   $('#agenda').innerHTML = html;
+  $$('#agenda .event.task-ev').forEach((el) => { el.draggable = true; el.ondragstart = (e) => e.dataTransfer.setData('text/deskcal-task', el.dataset.task); });
   const b = $('#emptyAddCal'); if (b) b.onclick = openSettings;
 }
 
@@ -201,7 +205,7 @@ function renderTasks() {
   }).join('');
 }
 
-async function saveTask(t) { state.data = await api.saveItem('tasks', t); renderTasks(); }
+async function saveTask(t) { state.data = await api.saveItem('tasks', t); renderTasks(); renderCalendar(); renderAgenda(); }
 
 // ---------- Note ----------
 function renderNotes() {
@@ -281,6 +285,7 @@ function openSettings() {
   });
   renderCalList();
   renderAccounts();
+  openSettingsExtras();
   $('#gStatus').textContent = '';
   $('#settingsModal').hidden = false;
 }
@@ -370,7 +375,7 @@ function setStatus() {
 }
 
 function renderAll() {
-  renderWeekdays(); renderMonth(); renderAgenda(); renderTasks(); renderNotes(); tickClock(); setStatus();
+  renderWeekdays(); renderCalendar(); renderAgenda(); renderTasks(); renderNotes(); tickClock(); setStatus();
 }
 
 // ---------- Eventi UI ----------
@@ -381,17 +386,18 @@ function bind() {
   $('#btnSync').onclick = () => api.syncCalendars();
   $('#btnSettings').onclick = openSettings;
 
-  $('#prevMonth').onclick = () => { state.view = new Date(state.view.getFullYear(), state.view.getMonth() - 1, 1); renderMonth(); };
-  $('#nextMonth').onclick = () => { state.view = new Date(state.view.getFullYear(), state.view.getMonth() + 1, 1); renderMonth(); };
-  $('#goToday').onclick = () => { state.view = new Date(); state.selected = startOfDay(new Date()); renderMonth(); renderAgenda(); };
+  $('#prevMonth').onclick = () => { state.view = new Date(state.view.getFullYear(), state.view.getMonth() - 1, 1); renderCalendar(); };
+  $('#nextMonth').onclick = () => { state.view = new Date(state.view.getFullYear(), state.view.getMonth() + 1, 1); renderCalendar(); };
+  $('#goToday').onclick = () => { state.view = new Date(); state.selected = startOfDay(new Date()); renderCalendar(); renderAgenda(); };
   $('#monthGrid').onclick = (e) => {
     const b = e.target.closest('.day'); if (!b) return;
     state.selected = new Date(Number(b.dataset.d));
     if (state.selected.getMonth() !== state.view.getMonth()) state.view = new Date(state.selected);
-    renderMonth(); renderAgenda();
+    renderCalendar(); renderAgenda();
   };
   $('#agenda').onclick = (e) => {
     const row = e.target.closest('.event'); if (!row) return;
+    if (row.dataset.task) { setTab('tasks'); return; }
     const ev = state.events.find((x) => x.uid + '|' + x.start === row.dataset.ev);
     if (ev) openEvent(ev);
   };
@@ -535,12 +541,13 @@ function bind() {
   $('#setTop').onchange = (e) => setSettings({ alwaysOnTop: e.target.checked });
   $('#setTaskbar').onchange = (e) => setSettings({ showInTaskbar: e.target.checked });
   $('#setAutostart').onchange = (e) => setSettings({ autostart: e.target.checked });
-  $('#setMonday').onchange = async (e) => { await setSettings({ weekStartsMonday: e.target.checked }); renderWeekdays(); renderMonth(); };
+  $('#setMonday').onchange = async (e) => { await setSettings({ weekStartsMonday: e.target.checked }); renderWeekdays(); renderCalendar(); };
   $('#testNotif').onclick = () => api.testNotification();
 
   $$('.modal').forEach((m) => m.addEventListener('mousedown', (e) => { if (e.target === m) m.hidden = true; }));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') $$('.modal').forEach((m) => (m.hidden = true));
+    if (e.key === 'Escape') { $$('.modal').forEach((m) => (m.hidden = true)); closeSearch(); }
+    if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); openSearch(); }
     if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); setTab('notes'); openNote(null); }
     if (e.ctrlKey && e.key.toLowerCase() === 't') { e.preventDefault(); setTab('tasks'); $('#taskInput').focus(); }
   });
@@ -554,22 +561,24 @@ async function init() {
   const cal = await api.getEvents();
   Object.assign(state, { events: cal.events, errors: cal.errors, syncing: cal.syncing });
   bind();
+  initFeatures();
   renderAll();
   requestAnimationFrame(moveIndicator);
 
-  api.on('data:changed', (d) => { state.data = d; renderTasks(); renderNotes(); });
+  api.on('data:changed', (d) => { state.data = d; renderTasks(); renderNotes(); renderCalendar(); renderAgenda(); });
+  api.on('ui:event', (key) => { const ev = state.events.find((x) => x.uid + '|' + x.start === key); if (ev) { setTab('cal'); openEvent(ev); } });
   api.on('calendars:status', (p) => {
     if ('events' in p) { state.events = p.events; state.errors = p.errors; state.syncedAt = p.syncedAt; }
     state.syncing = p.syncing;
-    renderMonth(); renderAgenda(); tickClock(); setStatus();
+    renderCalendar(); renderAgenda(); tickClock(); setStatus();
     if (!$('#settingsModal').hidden) renderCalList();
   });
   api.on('ui:focus', ({ kind, id }) => {
-    setTab(kind === 'notes' ? 'notes' : 'tasks');
+    setTab(kind === 'notes' ? 'notes' : kind === 'pomodoro' ? 'focus' : 'tasks');
     if (kind === 'notes') { const n = state.data.notes.find((x) => x.id === id); if (n) openNote(n); }
   });
 
-  setInterval(tickClock, 1000 * 15);
+  setInterval(tickClock, 1000);
   // A mezzanotte aggiorna "oggi"
   let lastDay = new Date().getDate();
   setInterval(() => {

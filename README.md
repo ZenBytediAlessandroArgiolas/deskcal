@@ -27,8 +27,16 @@ L'accesso è in sola lettura (`calendar.readonly`). Il token è cifrato con le f
 
 Puoi aggiungere quanti calendari vuoi, ognuno con il suo colore. Si aggiornano ogni 15 minuti (modificabile) o con il pulsante ⟳. Google aggiorna i feed iCal con qualche minuto di ritardo rispetto all'app web: è normale.
 
+## Funzioni
+- **Calendario**: vista Mese o Settimana (griglia oraria con eventi colorati per calendario e linea dell'ora attuale).
+- **Prossimo evento**: conto alla rovescia, barra di avanzamento, pulsante "Partecipa" per Meet/Teams/Zoom; notifica N minuti prima e all'inizio.
+- **Pianifica i task**: trascina un task da "Da pianificare" su un giorno (mese) o su un orario (settimana). I task con scadenza compaiono nel calendario.
+- **Tema** scuro, chiaro o come Windows; trasparenza dello sfondo regolabile.
+- **Ricerca** (Ctrl+F) tra eventi, task e note.
+- **Pomodoro** nella scheda Focus: 25/5/15 minuti personalizzabili, notifica a fine sessione, contatore giornaliero, timer visibile in alto anche dalle altre schede.
+
 ## Scorciatoie
-- `Ctrl+N` nuova nota · `Ctrl+T` nuovo task · `Ctrl+Invio` salva la nota · `Esc` chiude le finestre
+- `Ctrl+F` cerca · `Ctrl+N` nuova nota · `Ctrl+T` nuovo task · `Ctrl+Invio` salva la nota · `Esc` chiude le finestre
 - Doppio clic sul testo di un task per modificarlo; ☆ cambia la priorità; ⏰ imposta scadenza e promemoria.
 
 ## Installer automatico

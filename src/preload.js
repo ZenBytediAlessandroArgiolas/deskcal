@@ -15,10 +15,12 @@ contextBridge.exposeInMainWorld('deskcal', {
   googleSetCalendars: (accountId, list) => ipcRenderer.invoke('google:setCalendars', accountId, list),
   googleRemoveAccount: (accountId) => ipcRenderer.invoke('google:removeAccount', accountId),
   testNotification: () => ipcRenderer.invoke('notify:test'),
+  pomodoroSchedule: (at, title, body) => ipcRenderer.send('pomodoro:schedule', at, title, body),
+  pomodoroCancel: () => ipcRenderer.send('pomodoro:cancel'),
   hide: () => ipcRenderer.send('win:minimize'),
   openExternal: (url) => ipcRenderer.send('win:openExternal', url),
   on: (channel, cb) => {
-    const allowed = ['data:changed', 'calendars:status', 'ui:focus'];
+    const allowed = ['data:changed', 'calendars:status', 'ui:focus', 'ui:event', 'pomodoro:done'];
     if (!allowed.includes(channel)) return () => {};
     const h = (_e, payload) => cb(payload);
     ipcRenderer.on(channel, h);

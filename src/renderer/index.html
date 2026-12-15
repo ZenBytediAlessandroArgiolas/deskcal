@@ -13,6 +13,10 @@
     <header class="titlebar">
       <div class="brand"><span class="logo"></span>DeskCal</div>
       <div class="tb-actions">
+        <button class="pomo-mini" id="pomoMini" hidden title="Timer Pomodoro"></button>
+        <button class="icon-btn" id="btnSearch" title="Cerca (Ctrl+F)">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        </button>
         <button class="icon-btn" id="btnSync" title="Aggiorna calendari">
           <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/></svg>
         </button>
@@ -28,27 +32,46 @@
     <section class="hero">
       <div class="clock" id="clock">--:--</div>
       <div class="today" id="todayLabel"></div>
-      <div class="next-chip" id="nextChip" hidden></div>
+      <div class="next-card" id="nextCard" hidden>
+        <div class="nc-top"><span class="dot" id="ncDot"></span><span class="nc-title" id="ncTitle"></span><button class="join-btn" id="ncJoin" hidden>Partecipa</button></div>
+        <div class="nc-bottom"><span class="nc-when" id="ncWhen"></span><span class="nc-count" id="ncCount"></span></div>
+        <div class="nc-bar"><i id="ncBar"></i></div>
+      </div>
     </section>
 
     <nav class="tabs" role="tablist">
       <button class="tab active" data-tab="cal">Calendario</button>
       <button class="tab" data-tab="tasks">Task <span class="badge" id="taskCount"></span></button>
       <button class="tab" data-tab="notes">Note <span class="badge" id="noteCount"></span></button>
+      <button class="tab" data-tab="focus">Focus</button>
       <span class="tab-indicator" id="tabIndicator"></span>
     </nav>
+
+    <div class="search" id="searchBox" hidden>
+      <input id="searchInput" placeholder="Cerca in eventi, task e note…" autocomplete="off" />
+      <div class="search-results" id="searchResults"></div>
+    </div>
 
     <main class="panes">
       <!-- CALENDARIO -->
       <section class="pane active" id="pane-cal">
         <div class="month-head">
+          <div class="seg mini" id="viewSeg"><button data-v="month">Mese</button><button data-v="week">Sett.</button></div>
           <button class="icon-btn sm" id="prevMonth"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
           <div class="month-title" id="monthTitle"></div>
           <button class="icon-btn sm" id="nextMonth"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
           <button class="pill-btn" id="goToday">Oggi</button>
         </div>
-        <div class="weekdays" id="weekdays"></div>
-        <div class="month-grid" id="monthGrid"></div>
+        <div id="monthView">
+          <div class="weekdays" id="weekdays"></div>
+          <div class="month-grid" id="monthGrid"></div>
+        </div>
+        <div id="weekView" hidden>
+          <div class="wk-head" id="wkHead"></div>
+          <div class="wk-allday" id="wkAllday"></div>
+          <div class="wk-scroll" id="wkScroll"><div class="wk-grid" id="wkGrid"></div></div>
+        </div>
+        <div class="plan" id="planStrip"></div>
         <div class="agenda" id="agenda"></div>
       </section>
 
@@ -73,6 +96,35 @@
           <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Nuova nota
         </button>
         <div class="notes-grid" id="notesGrid"></div>
+      </section>
+      <!-- POMODORO -->
+      <section class="pane" id="pane-focus">
+        <div class="seg center" id="pomoModes">
+          <button data-m="focus" class="active">Focus</button><button data-m="short">Pausa breve</button><button data-m="long">Pausa lunga</button>
+        </div>
+        <div class="pomo-ring">
+          <svg viewBox="0 0 200 200"><defs><linearGradient id="pg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>
+            <circle cx="100" cy="100" r="88" class="track"/><circle cx="100" cy="100" r="88" class="prog" id="pomoProg"/></svg>
+          <div class="pomo-center"><div class="pomo-time" id="pomoTime">25:00</div><div class="pomo-label" id="pomoLabel">Pronto a concentrarti?</div></div>
+        </div>
+        <div class="pomo-controls">
+          <button class="icon-btn" id="pomoReset" title="Azzera"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"/></svg></button>
+          <button class="pomo-play" id="pomoPlay">Avvia</button>
+          <button class="icon-btn" id="pomoSkip" title="Salta"><svg viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM19 5v14"/></svg></button>
+        </div>
+        <label class="field">Su cosa lavori?
+          <select id="pomoTask"><option value="">— nessun task —</option></select>
+        </label>
+        <div class="pomo-stats" id="pomoStats"></div>
+        <details class="pomo-set">
+          <summary>Durate</summary>
+          <div class="grid4">
+            <label class="field">Focus<input type="number" id="pomoF" min="1" max="120" /></label>
+            <label class="field">Breve<input type="number" id="pomoS" min="1" max="60" /></label>
+            <label class="field">Lunga<input type="number" id="pomoL" min="1" max="60" /></label>
+            <label class="field">Lunga ogni<input type="number" id="pomoE" min="2" max="10" /></label>
+          </div>
+        </details>
       </section>
     </main>
 
@@ -175,11 +227,14 @@
           </select>
         </label>
       </div>
+      <label class="check"><input type="checkbox" id="setAtStart" /> Avvisa anche quando l'evento inizia</label>
       <button class="ghost" id="testNotif">Prova una notifica</button>
 
       <h3>Aspetto e finestra</h3>
+      <div class="seg" id="themeSeg"><button data-t="dark">🌙 Scuro</button><button data-t="light">☀️ Chiaro</button><button data-t="auto">🖥️ Come Windows</button></div>
       <div class="swatches" id="accentColors"></div>
-      <label class="field">Trasparenza widget <input type="range" id="setOpacity" min="0.5" max="1" step="0.05" /></label>
+      <label class="field">Trasparenza sfondo <input type="range" id="setBgAlpha" min="0.15" max="1" step="0.05" /></label>
+      <label class="field">Opacità di tutto il widget <input type="range" id="setOpacity" min="0.5" max="1" step="0.05" /></label>
       <label class="check"><input type="checkbox" id="setTop" /> Sempre in primo piano</label>
       <label class="check"><input type="checkbox" id="setTaskbar" /> Mostra nella barra delle applicazioni</label>
       <label class="check"><input type="checkbox" id="setAutostart" /> Avvia con Windows</label>
@@ -190,5 +245,6 @@
   </div>
 
   <script src="app.js"></script>
+  <script src="features.js"></script>
 </body>
 </html>

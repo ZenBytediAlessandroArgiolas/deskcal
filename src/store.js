@@ -9,7 +9,6 @@ let data = null;
 const DEFAULTS = () => ({
   version: 1,
   settings: {
-    theme: 'aurora',
     accent: '#7c5cff',
     accent2: '#22d3ee',
     opacity: 1,
@@ -20,6 +19,12 @@ const DEFAULTS = () => ({
     eventReminderMinutes: 10,
     weekStartsMonday: true,
     bounds: null,
+    theme: 'dark',          // dark | light | auto
+    bgAlpha: 0.78,          // trasparenza dello sfondo del widget
+    notifyAtStart: true,    // notifica anche all'inizio dell'evento
+    calView: 'month',       // month | week
+    pomo: { focus: 25, short: 5, long: 15, every: 4 },
+    pomoStats: { date: '', count: 0 },
     googleClientId: '',
     googleClientSecret: '',
   },
