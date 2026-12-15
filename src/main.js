@@ -600,6 +600,14 @@ let updStatus = {};
 ipcMain.handle('update:check', () => { updater.check(); return updater.getStatus(); });
 ipcMain.handle('update:status', () => updater.getStatus());
 ipcMain.handle('update:install', () => updater.installNow());
+// Dopo un aggiornamento mostra quale versione è stata installata
+ipcMain.handle('app:justUpdated', () => {
+  const v = app.getVersion();
+  const prev = store.get().settings.lastVersion;
+  if (prev === v) return null;
+  store.update((d) => { d.settings.lastVersion = v; });
+  return prev ? v : null;
+});
 
 ipcMain.handle('notify:test', () => notify('DeskCal', 'Le notifiche funzionano 🎉'));
 

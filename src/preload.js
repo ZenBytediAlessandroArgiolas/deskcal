@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('deskcal', {
   backupRestore: () => ipcRenderer.invoke('backup:restore'),
   updateCheck: () => ipcRenderer.invoke('update:check'),
   updateStatus: () => ipcRenderer.invoke('update:status'),
+  justUpdated: () => ipcRenderer.invoke('app:justUpdated'),
   updateInstall: () => ipcRenderer.invoke('update:install'),
   hide: () => ipcRenderer.send('win:minimize'),
   openExternal: (url) => ipcRenderer.send('win:openExternal', url),

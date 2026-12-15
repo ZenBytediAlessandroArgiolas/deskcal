@@ -259,4 +259,5 @@ function initFeatures2() {
   window.openSettingsExtras = function () { prevOpen(); openSettingsExtras2(); };
   api.on('data:changed', () => { if (state.tab === 'focus') renderFocusStats(); if (!$('#settingsModal').hidden) openSettingsExtras2(); });
   renderFocusStats();
+  if (!WIDGET) api.justUpdated().then((v) => { if (v) toast(`🎉 DeskCal aggiornato alla versione ${v}`); });
 }
