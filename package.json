@@ -1,0 +1,37 @@
+{
+  "name": "deskcal",
+  "productName": "DeskCal",
+  "version": "0.1.0",
+  "description": "Widget desktop per Windows: calendari Google/Outlook (iCal), task e note con promemoria",
+  "main": "src/main.js",
+  "author": "Alessandro",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable",
+    "dist:zip": "electron-builder --win zip"
+  },
+  "dependencies": {
+    "node-ical": "0.27.7"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "it.deskcal.app",
+    "productName": "DeskCal",
+    "files": ["src/**/*", "build/icon.png", "package.json"],
+    "win": {
+      "icon": "build/icon.png",
+      "target": ["nsis", "portable"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "DeskCal"
+    }
+  }
+}

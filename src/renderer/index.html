@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'" />
+  <title>DeskCal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell" id="shell">
+    <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+
+    <header class="titlebar">
+      <div class="brand"><span class="logo"></span>DeskCal</div>
+      <div class="tb-actions">
+        <button class="icon-btn" id="btnSync" title="Aggiorna calendari">
+          <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/></svg>
+        </button>
+        <button class="icon-btn" id="btnSettings" title="Impostazioni">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+        <button class="icon-btn" id="btnHide" title="Nascondi (resta nella barra di sistema)">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="clock" id="clock">--:--</div>
+      <div class="today" id="todayLabel"></div>
+      <div class="next-chip" id="nextChip" hidden></div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="cal">Calendario</button>
+      <button class="tab" data-tab="tasks">Task <span class="badge" id="taskCount"></span></button>
+      <button class="tab" data-tab="notes">Note <span class="badge" id="noteCount"></span></button>
+      <span class="tab-indicator" id="tabIndicator"></span>
+    </nav>
+
+    <main class="panes">
+      <!-- CALENDARIO -->
+      <section class="pane active" id="pane-cal">
+        <div class="month-head">
+          <button class="icon-btn sm" id="prevMonth"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="month-title" id="monthTitle"></div>
+          <button class="icon-btn sm" id="nextMonth"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button class="pill-btn" id="goToday">Oggi</button>
+        </div>
+        <div class="weekdays" id="weekdays"></div>
+        <div class="month-grid" id="monthGrid"></div>
+        <div class="agenda" id="agenda"></div>
+      </section>
+
+      <!-- TASK -->
+      <section class="pane" id="pane-tasks">
+        <form class="quick-add" id="taskForm" autocomplete="off">
+          <input id="taskInput" placeholder="Aggiungi un task… (premi Invio)" maxlength="300" />
+          <input type="datetime-local" id="taskDue" title="Scadenza / promemoria (facoltativo)" />
+          <button class="add-btn" title="Aggiungi">+</button>
+        </form>
+        <div class="seg" id="taskFilter">
+          <button class="active" data-f="open">Da fare</button>
+          <button data-f="today">Oggi</button>
+          <button data-f="done">Completati</button>
+        </div>
+        <ul class="task-list" id="taskList"></ul>
+      </section>
+
+      <!-- NOTE -->
+      <section class="pane" id="pane-notes">
+        <button class="new-note" id="newNote">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Nuova nota
+        </button>
+        <div class="notes-grid" id="notesGrid"></div>
+      </section>
+    </main>
+
+    <div class="status" id="status"></div>
+  </div>
+
+  <!-- MODALE NOTA -->
+  <div class="modal" id="noteModal" hidden>
+    <div class="sheet">
+      <input class="note-title-in" id="noteTitle" placeholder="Titolo" maxlength="120" />
+      <textarea id="noteText" placeholder="Scrivi qui il tuo appunto…" rows="7"></textarea>
+      <div class="row">
+        <label class="field">⏰ Promemoria
+          <input type="datetime-local" id="noteRemind" />
+        </label>
+        <label class="check"><input type="checkbox" id="notePinned" /> In alto</label>
+      </div>
+      <div class="swatches" id="noteColors"></div>
+      <div class="sheet-actions">
+        <button class="ghost danger" id="noteDelete">Elimina</button>
+        <span class="spacer"></span>
+        <button class="ghost" id="noteCancel">Annulla</button>
+        <button class="primary" id="noteSave">Salva</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE EVENTO -->
+  <div class="modal" id="eventModal" hidden>
+    <div class="sheet">
+      <div class="ev-head"><span class="dot" id="evDot"></span><h3 id="evTitle"></h3></div>
+      <div class="ev-meta" id="evWhen"></div>
+      <div class="ev-meta" id="evWhere"></div>
+      <div class="ev-meta muted" id="evCal"></div>
+      <div class="ev-desc" id="evDesc"></div>
+      <div class="sheet-actions"><span class="spacer"></span><button class="primary" id="evClose">Chiudi</button></div>
+    </div>
+  </div>
+
+  <!-- MODALE IMPOSTAZIONI -->
+  <div class="modal" id="settingsModal" hidden>
+    <div class="sheet wide">
+      <h3>Calendari</h3>
+      <p class="hint">Incolla il link iCal (.ics) di Google Calendar o Outlook. Puoi aggiungerne quanti vuoi.
+        <a href="#" id="howto">Come trovo il link?</a></p>
+      <div class="howto" id="howtoBox" hidden>
+        <b>Google Calendar</b>: calendar.google.com → ⚙️ Impostazioni → seleziona il calendario a sinistra → “Integra calendario” → copia <i>Indirizzo segreto in formato iCal</i> (o quello pubblico se il calendario è pubblico).<br/>
+        <b>Outlook / Microsoft 365</b>: outlook.com o outlook.office.com → ⚙️ Impostazioni → Calendario → Calendari condivisi → “Pubblica un calendario” → scegli il calendario e “Può visualizzare tutti i dettagli” → Pubblica → copia il link <i>ICS</i>.
+      </div>
+      <ul class="cal-list" id="calList"></ul>
+      <form class="cal-add" id="calForm" autocomplete="off">
+        <input id="calName" placeholder="Nome (es. Lavoro)" maxlength="60" />
+        <input id="calUrl" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" required />
+        <input type="color" id="calColor" value="#7c5cff" title="Colore" />
+        <button class="primary" id="calAddBtn">Aggiungi</button>
+      </form>
+      <div class="cal-test" id="calTest"></div>
+
+      <h3>Promemoria e sincronizzazione</h3>
+      <div class="grid2">
+        <label class="field">Avvisa prima degli eventi
+          <select id="setRemind">
+            <option value="0">Mai</option><option value="5">5 minuti</option><option value="10">10 minuti</option>
+            <option value="15">15 minuti</option><option value="30">30 minuti</option><option value="60">1 ora</option>
+          </select>
+        </label>
+        <label class="field">Aggiorna calendari ogni
+          <select id="setSync">
+            <option value="5">5 minuti</option><option value="15">15 minuti</option><option value="30">30 minuti</option><option value="60">1 ora</option>
+          </select>
+        </label>
+      </div>
+      <button class="ghost" id="testNotif">Prova una notifica</button>
+
+      <h3>Aspetto e finestra</h3>
+      <div class="swatches" id="accentColors"></div>
+      <label class="field">Trasparenza widget <input type="range" id="setOpacity" min="0.5" max="1" step="0.05" /></label>
+      <label class="check"><input type="checkbox" id="setTop" /> Sempre in primo piano</label>
+      <label class="check"><input type="checkbox" id="setTaskbar" /> Mostra nella barra delle applicazioni</label>
+      <label class="check"><input type="checkbox" id="setAutostart" /> Avvia con Windows</label>
+      <label class="check"><input type="checkbox" id="setMonday" /> La settimana inizia di lunedì</label>
+
+      <div class="sheet-actions"><span class="spacer"></span><button class="primary" id="settingsClose">Fatto</button></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
