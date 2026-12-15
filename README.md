@@ -24,7 +24,7 @@ Puoi aggiungere quanti calendari vuoi, ognuno con il suo colore. Si aggiornano o
 - Doppio clic sul testo di un task per modificarlo; ☆ cambia la priorità; ⏰ imposta scadenza e promemoria.
 
 ## Installer automatico
-Ogni modifica su `main` avvia una build su un server Windows (GitHub Actions → "Build Windows"): l'installer `DeskCal Setup x.y.z.exe` e la versione portable si scaricano dagli *Artifacts* della build. Creando un tag `vX.Y.Z` i file vengono pubblicati anche nelle *Releases*.
+Ogni modifica su `main` avvia una build su un server Windows (GitHub Actions → "Build Windows"): l'installer `DeskCal Setup x.y.z.exe` e la versione portable si scaricano dagli *Artifacts* della build. I file vengono pubblicati anche nelle *Releases* del repository, con il numero di versione preso da `package.json`.
 
 ## Sviluppo / build dal codice
 Serve Node.js 20 o superiore (https://nodejs.org).
