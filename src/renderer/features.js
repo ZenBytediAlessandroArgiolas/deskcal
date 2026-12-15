@@ -269,53 +269,25 @@ function openResult(el) {
   }
 }
 
-// ---------- Pomodoro ----------
-const pomo = { mode: 'focus', running: false, endAt: 0, remaining: 0, round: 0 };
+// ---------- Pomodoro (lo stato vive nel processo principale, condiviso con il widget) ----------
+let pomo = { mode: 'focus', running: false, endAt: 0, remaining: 25 * 60000, total: 25 * 60000, round: 0, taskId: '' };
+let pomoSkew = 0;
 const POMO_LABEL = { focus: 'Concentrazione', short: 'Pausa breve', long: 'Pausa lunga' };
 const RING = 2 * Math.PI * 88;
 
-function pomoDur(mode) {
-  const p = { focus: 25, short: 5, long: 15, every: 4, ...(state.data.settings.pomo || {}) };
-  return Math.max(1, Number(p[mode]) || 1) * 60000;
-}
-function pomoLeft() { return pomo.running ? Math.max(0, pomo.endAt - Date.now()) : pomo.remaining; }
-
-function setPomoMode(mode, keepStopped = true) {
-  pomo.mode = mode;
-  if (keepStopped) { pomo.running = false; pomo.remaining = pomoDur(mode); api.pomodoroCancel(); }
-  $$('#pomoModes button').forEach((b) => b.classList.toggle('active', b.dataset.m === mode));
-  document.documentElement.dataset.pomo = mode;
+function setPomoState(st) {
+  pomo = st;
+  pomoSkew = (st.now || Date.now()) - Date.now();
+  $$('#pomoModes button').forEach((b) => b.classList.toggle('active', b.dataset.m === pomo.mode));
+  document.documentElement.dataset.pomo = pomo.mode;
+  if ($('#pomoTask') && document.activeElement !== $('#pomoTask')) $('#pomoTask').value = pomo.taskId || '';
   renderPomo();
 }
-
-function pomoStart() {
-  pomo.running = true;
-  pomo.endAt = Date.now() + pomo.remaining;
-  const task = state.data.tasks.find((t) => t.id === $('#pomoTask').value);
-  const body = pomo.mode === 'focus'
-    ? `Ottimo lavoro${task ? ' su “' + task.title + '”' : ''}! Prenditi una pausa.`
-    : 'Pausa finita: si torna a concentrarsi.';
-  api.pomodoroSchedule(pomo.endAt, pomo.mode === 'focus' ? '🍅 Sessione completata' : '☕ Pausa terminata', body);
-  renderPomo();
-}
-function pomoPause() { pomo.remaining = pomoLeft(); pomo.running = false; api.pomodoroCancel(); renderPomo(); }
-
-async function pomoComplete(fromSkip) {
-  if (pomo.mode === 'focus' && !fromSkip) {
-    const today = new Date().toDateString();
-    const st = state.data.settings.pomoStats || {};
-    const count = (st.date === today ? st.count : 0) + 1;
-    await setSettings({ pomoStats: { date: today, count } });
-    pomo.round += 1;
-  }
-  const every = Number(state.data.settings.pomo?.every) || 4;
-  const next = pomo.mode === 'focus' ? (pomo.round > 0 && pomo.round % every === 0 ? 'long' : 'short') : 'focus';
-  setPomoMode(next);
-}
+function pomoLeft() { return pomo.running ? Math.max(0, pomo.endAt - (Date.now() + pomoSkew)) : pomo.remaining; }
 
 function renderPomo() {
   const left = pomoLeft();
-  const total = pomoDur(pomo.mode);
+  const total = pomo.total || 1;
   const mm = String(Math.floor(left / 60000)).padStart(2, '0');
   const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0');
   $('#pomoTime').textContent = `${mm}:${ss}`;
@@ -326,23 +298,16 @@ function renderPomo() {
   $('#pomoPlay').textContent = pomo.running ? 'Pausa' : (left === total ? 'Avvia' : 'Riprendi');
   $('#pomoPlay').classList.toggle('running', pomo.running);
   const mini = $('#pomoMini');
-  mini.hidden = !pomo.running && left === total;
+  mini.hidden = (!pomo.running && left === total) || document.documentElement.dataset.widget === 'focus';
   mini.textContent = `${pomo.mode === 'focus' ? '🍅' : '☕'} ${mm}:${ss}`;
   mini.classList.toggle('paused', !pomo.running);
-  const st = state.data.settings.pomoStats || {};
-  const count = st.date === new Date().toDateString() ? st.count : 0;
-  $('#pomoStats').innerHTML = count
-    ? `Oggi: ${'🍅'.repeat(Math.min(count, 12))}${count > 12 ? ' +' + (count - 12) : ''} <b>${count}</b> sessioni · ${Math.round(count * (Number(state.data.settings.pomo?.focus) || 25) / 6) / 10} h di focus`
-    : 'Nessuna sessione oggi. Si parte!';
-  if (pomo.running && left <= 0) { pomo.running = false; pomoComplete(false); }
 }
 
 function fillPomoTasks() {
   const sel = $('#pomoTask');
-  const cur = sel.value;
   sel.innerHTML = '<option value="">— nessun task —</option>' + state.data.tasks.filter((t) => !t.done)
     .map((t) => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
-  sel.value = state.data.tasks.some((t) => t.id === cur && !t.done) ? cur : '';
+  sel.value = state.data.tasks.some((t) => t.id === pomo.taskId && !t.done) ? pomo.taskId : '';
 }
 
 // ---------- Avvio ----------
@@ -392,17 +357,16 @@ function initFeatures() {
   // pomodoro
   const p = { focus: 25, short: 5, long: 15, every: 4, ...(state.data.settings.pomo || {}) };
   $('#pomoF').value = p.focus; $('#pomoS').value = p.short; $('#pomoL').value = p.long; $('#pomoE').value = p.every;
-  const savePomo = async () => {
-    await setSettings({ pomo: { focus: Number($('#pomoF').value) || 25, short: Number($('#pomoS').value) || 5, long: Number($('#pomoL').value) || 15, every: Number($('#pomoE').value) || 4 } });
-    if (!pomo.running) setPomoMode(pomo.mode);
-  };
-  ['#pomoF', '#pomoS', '#pomoL', '#pomoE'].forEach((s) => ($(s).onchange = savePomo));
-  $('#pomoModes').onclick = (e) => { const b = e.target.closest('button'); if (b) setPomoMode(b.dataset.m); };
-  $('#pomoPlay').onclick = () => (pomo.running ? pomoPause() : pomoStart());
-  $('#pomoReset').onclick = () => setPomoMode(pomo.mode);
-  $('#pomoSkip').onclick = () => { api.pomodoroCancel(); pomoComplete(true); };
+  const savePomo = () => setSettings({ pomo: { focus: Number($('#pomoF').value) || 25, short: Number($('#pomoS').value) || 5, long: Number($('#pomoL').value) || 15, every: Number($('#pomoE').value) || 4 } });
+  ['#pomoF', '#pomoS', '#pomoL', '#pomoE'].forEach((sel) => ($(sel).onchange = savePomo));
+  $('#pomoModes').onclick = async (e) => { const b = e.target.closest('button'); if (b) setPomoState(await api.pomoAction('mode', b.dataset.m)); };
+  $('#pomoPlay').onclick = async () => setPomoState(await api.pomoAction(pomo.running ? 'pause' : 'start'));
+  $('#pomoReset').onclick = async () => setPomoState(await api.pomoAction('reset'));
+  $('#pomoSkip').onclick = async () => setPomoState(await api.pomoAction('skip'));
+  $('#pomoTask').onchange = async (e) => setPomoState(await api.pomoAction('task', e.target.value));
   $('#pomoMini').onclick = () => setTab('focus');
-  $('.tab[data-tab="focus"]').addEventListener('click', fillPomoTasks);
-  setPomoMode('focus');
+  $('.tab[data-tab="focus"]').addEventListener('click', () => { fillPomoTasks(); renderFocusStats(); });
+  api.on('pomo:state', setPomoState);
+  api.pomoGet().then((st) => { setPomoState(st); fillPomoTasks(); });
   setInterval(() => { if (pomo.running) renderPomo(); }, 250);
 }

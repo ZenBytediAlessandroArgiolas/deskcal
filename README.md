@@ -35,8 +35,17 @@ Puoi aggiungere quanti calendari vuoi, ognuno con il suo colore. Si aggiornano o
 - **Ricerca** (Ctrl+F) tra eventi, task e note.
 - **Pomodoro** nella scheda Focus: 25/5/15 minuti personalizzabili, notifica a fine sessione, contatore giornaliero, timer visibile in alto anche dalle altre schede.
 
+## Novità 0.4
+- **Aggiunta rapida** da qualsiasi programma con `Ctrl+Alt+N` (modificabile): "chiamare Marco domani alle 10", "nota: idee sito", "palestra ogni lunedì 19". Le date a parole funzionano anche nel campo task.
+- **Task ricorrenti** (ogni giorno, feriali, settimana, mese, anno) e **sotto-attività**: clic su un task per modificarlo.
+- **Importa/esporta task**: .ics, .csv (Outlook/Excel), Tasks.json di Google Takeout, elenco incollato (anche da Microsoft To Do). Un collegamento automatico con To Do e Google Tasks richiederebbe l'accesso con l'account.
+- **Widget separati** (Agenda, Note, Pomodoro) e **Incolla al desktop**.
+- **Backup** automatico giornaliero (OneDrive se presente) e ripristino.
+- **Aggiornamenti automatici** dalla pagina Releases (solo versione installata; serve che le Releases siano raggiungibili senza login).
+- **Statistiche Focus**: pomodori e task completati negli ultimi 7 giorni.
+
 ## Scorciatoie
-- `Ctrl+F` cerca · `Ctrl+N` nuova nota · `Ctrl+T` nuovo task · `Ctrl+Invio` salva la nota · `Esc` chiude le finestre
+- `Ctrl+Alt+N` aggiunta rapida (ovunque) · `Ctrl+F` cerca · `Ctrl+N` nuova nota · `Ctrl+T` nuovo task · `Ctrl+Invio` salva la nota · `Esc` chiude le finestre
 - Doppio clic sul testo di un task per modificarlo; ☆ cambia la priorità; ⏰ imposta scadenza e promemoria.
 
 ## Installer automatico

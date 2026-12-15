@@ -191,11 +191,16 @@ function renderTasks() {
     if (t.due) {
       const dt = new Date(t.due).getTime();
       const c = !t.done && dt < now ? 'overdue' : !t.done && dt - now < 3600000 ? 'soon' : '';
-      dueHtml = `<div class="due ${c}">⏰ ${esc(fmtWhen(t.due))}</div>`;
+      dueHtml = `<div class="due ${c}">⏰ ${esc(fmtWhen(t.due))}${t.repeat && t.repeat !== 'none' ? ' · 🔁 ' + esc(DeskNLP.REPEAT_LABEL[t.repeat]) : ''}</div>`;
+    }
+    const subs = t.subtasks || [];
+    if (subs.length) {
+      const dn = subs.filter((x) => x.done).length;
+      dueHtml += `<div class="subprog"><i style="width:${(dn / subs.length) * 100}%"></i></div><div class="due">☑ ${dn}/${subs.length}</div>`;
     }
     return `<li class="task ${t.done ? 'done' : ''}" data-id="${esc(t.id)}" style="--prio:${prioColor[t.priority || 0] || 'rgba(255,255,255,.35)'}">
       <button class="check-round" data-act="toggle" title="Completa"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>
-      <div class="body"><div class="title" data-act="title">${esc(t.title)}</div>${dueHtml}</div>
+      <div class="body" data-act="open"><div class="title">${esc(t.title)}</div>${dueHtml}</div>
       <div class="tools">
         <button data-act="prio" title="Priorità">${['☆', '★', '🔥'][t.priority || 0]}</button>
         <button data-act="due" title="Imposta scadenza">⏰</button>
@@ -409,10 +414,16 @@ function bind() {
   dueIn.oninput = () => dueIn.classList.toggle('set', !!dueIn.value);
   $('#taskForm').onsubmit = async (e) => {
     e.preventDefault();
-    const title = $('#taskInput').value.trim(); if (!title) return;
-    const due = fromLocalInput(dueIn.value);
-    await saveTask({ id: uid(), title, done: false, due, remindAt: due, priority: 0 });
-    $('#taskInput').value = ''; dueIn.value = ''; dueIn.classList.remove('set');
+    const raw = $('#taskInput').value.trim(); if (!raw) return;
+    const p = DeskNLP.parse(raw);
+    const due = fromLocalInput(dueIn.value) || (p.due ? p.due.toISOString() : null);
+    if (p.kind === 'note') {
+      state.data = await api.saveItem('notes', { id: uid(), title: p.title, text: '', color: NOTE_COLORS[0], remindAt: due, updatedAt: Date.now() });
+      renderNotes(); toast('🗒️ Nota creata');
+    } else {
+      await saveTask({ id: uid(), title: p.title || raw, done: false, due, remindAt: due, priority: 0, repeat: p.repeat, subtasks: [] });
+    }
+    $('#taskInput').value = ''; dueIn.value = ''; dueIn.classList.remove('set'); updateTaskHint();
   };
   $('#taskFilter').onclick = (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -424,7 +435,15 @@ function bind() {
     const li = e.target.closest('.task'); if (!li) return;
     const t = state.data.tasks.find((x) => x.id === li.dataset.id); if (!t) return;
     const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'toggle') { li.classList.toggle('done'); setTimeout(() => saveTask({ ...t, done: !t.done, doneAt: !t.done ? Date.now() : null }), 250); }
+    if (act === 'toggle') {
+      li.classList.toggle('done');
+      setTimeout(async () => {
+        state.data = await api.saveItem('tasks', { ...t, done: !t.done, doneAt: !t.done ? Date.now() : null });
+        if (state.data.rolled) toast(`🔁 Prossima volta: ${fmtWhen(state.data.rolled.next)}`);
+        renderTasks(); renderCalendar(); renderAgenda();
+      }, 250);
+    }
+    if (act === 'open') openTaskModal(t);
     if (act === 'prio') saveTask({ ...t, priority: ((t.priority || 0) + 1) % 3 });
     if (act === 'del') { state.data = await api.deleteItem('tasks', t.id); renderTasks(); }
     if (act === 'due') {
@@ -437,7 +456,7 @@ function bind() {
       inp.showPicker ? inp.showPicker() : inp.click();
     }
   };
-  $('#taskList').ondblclick = (e) => {
+  $('#taskList').ondblclickDisabled = (e) => {
     const el = e.target.closest('.title'); if (!el) return;
     const li = el.closest('.task');
     el.contentEditable = 'true'; el.focus();
@@ -562,6 +581,7 @@ async function init() {
   Object.assign(state, { events: cal.events, errors: cal.errors, syncing: cal.syncing });
   bind();
   initFeatures();
+  initFeatures2();
   renderAll();
   requestAnimationFrame(moveIndicator);
 
@@ -587,4 +607,5 @@ async function init() {
   }, 60 * 1000);
 }
 
-init();
+// avvia dopo che tutti gli script (features*.js) sono stati caricati
+window.addEventListener('DOMContentLoaded', init);

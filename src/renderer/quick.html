@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>DeskCal · Aggiunta rapida</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="quick.css" />
+</head>
+<body class="quick">
+  <div class="qbox">
+    <div class="qrow">
+      <span class="qicon" id="qIcon">✅</span>
+      <input id="q" autofocus placeholder="Chiamare Marco domani alle 10 · nota: idee sito · palestra ogni lunedì 19" maxlength="300" />
+    </div>
+    <div class="qprev" id="qPrev"></div>
+    <div class="qfoot"><span><kbd>Invio</kbd> salva</span><span><kbd>Tab</kbd> task / nota</span><span><kbd>Esc</kbd> chiudi</span></div>
+  </div>
+  <script src="nlp.js"></script>
+  <script src="quick.js"></script>
+</body>
+</html>

@@ -78,10 +78,11 @@
       <!-- TASK -->
       <section class="pane" id="pane-tasks">
         <form class="quick-add" id="taskForm" autocomplete="off">
-          <input id="taskInput" placeholder="Aggiungi un task… (premi Invio)" maxlength="300" />
+          <input id="taskInput" placeholder="Es. chiamare Marco domani alle 10" maxlength="300" />
           <input type="datetime-local" id="taskDue" title="Scadenza / promemoria (facoltativo)" />
           <button class="add-btn" title="Aggiungi">+</button>
         </form>
+        <div class="nlp-hint" id="taskHint"></div>
         <div class="seg" id="taskFilter">
           <button class="active" data-f="open">Da fare</button>
           <button data-f="today">Oggi</button>
@@ -116,6 +117,7 @@
           <select id="pomoTask"><option value="">— nessun task —</option></select>
         </label>
         <div class="pomo-stats" id="pomoStats"></div>
+        <div class="fstats" id="focusStats"></div>
         <details class="pomo-set">
           <summary>Durate</summary>
           <div class="grid4">
@@ -149,6 +151,42 @@
         <button class="ghost" id="noteCancel">Annulla</button>
         <button class="primary" id="noteSave">Salva</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODALE TASK -->
+  <div class="modal" id="taskModal" hidden>
+    <div class="sheet">
+      <input class="note-title-in" id="tmTitle" placeholder="Titolo del task" maxlength="300" />
+      <div class="grid2">
+        <label class="field">⏰ Scadenza e promemoria<input type="datetime-local" id="tmDue" /></label>
+        <label class="field">🔁 Ripeti
+          <select id="tmRepeat">
+            <option value="none">Mai</option><option value="daily">Ogni giorno</option><option value="weekdays">Giorni feriali (lun–ven)</option>
+            <option value="weekly">Ogni settimana</option><option value="monthly">Ogni mese</option><option value="yearly">Ogni anno</option>
+          </select>
+        </label>
+      </div>
+      <div class="seg" id="tmPrio"><button data-p="0">Normale</button><button data-p="1">★ Importante</button><button data-p="2">🔥 Urgente</button></div>
+      <h3>Sotto-attività <small id="tmSubCount"></small></h3>
+      <ul class="subs" id="tmSubs"></ul>
+      <form class="sub-add" id="tmSubForm" autocomplete="off"><input id="tmSubInput" placeholder="+ Aggiungi un passaggio" maxlength="200" /></form>
+      <textarea id="tmNotes" rows="3" placeholder="Note"></textarea>
+      <div class="sheet-actions">
+        <button class="ghost danger" id="tmDelete">Elimina</button>
+        <span class="spacer"></span>
+        <button class="ghost" id="tmCancel">Annulla</button>
+        <button class="primary" id="tmSave">Salva</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="pasteModal" hidden>
+    <div class="sheet">
+      <h3>Incolla un elenco di task</h3>
+      <p class="hint">Un task per riga. Puoi scrivere le date a parole: “pagare bolletta il 20”, “riunione lunedì alle 15”. Va bene anche un elenco copiato da Microsoft To Do, Google Tasks, Excel o un'email.</p>
+      <textarea id="pasteText" rows="9" placeholder="Comprare toner&#10;Inviare preventivo domani alle 10&#10;Backup ogni venerdì alle 18"></textarea>
+      <div class="sheet-actions"><span class="spacer"></span><button class="ghost" id="pasteCancel">Annulla</button><button class="primary" id="pasteOk">Importa</button></div>
     </div>
   </div>
 
@@ -230,6 +268,54 @@
       <label class="check"><input type="checkbox" id="setAtStart" /> Avvisa anche quando l'evento inizia</label>
       <button class="ghost" id="testNotif">Prova una notifica</button>
 
+      <h3>Widget e desktop</h3>
+      <p class="hint">Apri agenda, note e Pomodoro come piccole finestre separate da sistemare dove vuoi sul desktop.</p>
+      <div class="widget-toggles" id="widgetToggles">
+        <label class="check"><input type="checkbox" data-w="agenda" /> 📅 Agenda di oggi</label>
+        <label class="check"><input type="checkbox" data-w="notes" /> 🗒️ Note</label>
+        <label class="check"><input type="checkbox" data-w="focus" /> 🍅 Pomodoro</label>
+      </div>
+      <label class="check"><input type="checkbox" id="setPinned" /> 📌 Incolla al desktop (resta sotto le altre finestre, bloccata in posizione, ricompare dopo “Mostra desktop”)</label>
+      <label class="field">Scorciatoia per l'aggiunta rapida (funziona da qualsiasi programma)
+        <input id="setShortcut" placeholder="Ctrl+Alt+N" />
+      </label>
+      <div class="cal-test" id="shortcutStatus"></div>
+
+      <h3>Importa ed esporta i task</h3>
+      <p class="hint">Microsoft To Do e Google Tasks non hanno link pubblici: per collegarli in automatico servirebbe l'accesso con l'account. Puoi però portare i task dentro e fuori da DeskCal:
+        <a href="#" id="ioHowto">come fare</a></p>
+      <div class="howto" id="ioHowtoBox" hidden>
+        <b>Da Microsoft To Do</b>: seleziona i task in To Do, copiali (Ctrl+C) e usa “Incolla elenco”. Da Outlook classico: File → Apri ed esporta → Importa/Esporta → Esporta in un file → CSV → cartella Attività, poi “Importa file”.<br/>
+        <b>Da Google Tasks</b>: takeout.google.com → seleziona solo “Tasks” → scarica, estrai lo zip e importa il file <i>Tasks.json</i>.<br/>
+        <b>Verso altre app</b>: “Esporta .ics” si apre con Outlook, Thunderbird e la maggior parte dei calendari; “Esporta .csv” si apre con Excel e si importa nelle Attività di Outlook.
+      </div>
+      <div class="btn-row">
+        <button class="ghost" id="ioImport">📂 Importa file…</button>
+        <button class="ghost" id="ioPaste">📋 Incolla elenco</button>
+        <button class="ghost" id="ioIcs">⬇️ Esporta .ics</button>
+        <button class="ghost" id="ioCsv">⬇️ Esporta .csv</button>
+      </div>
+      <div class="cal-test" id="ioStatus"></div>
+
+      <h3>Backup</h3>
+      <label class="check"><input type="checkbox" id="setBackup" /> Backup automatico ogni giorno (ultimi 14 giorni)</label>
+      <div class="backup-dir"><span id="backupDir"></span></div>
+      <div class="btn-row">
+        <button class="ghost" id="bkNow">💾 Backup ora</button>
+        <button class="ghost" id="bkDir">📁 Cambia cartella</button>
+        <button class="ghost" id="bkOpen">Apri cartella</button>
+        <button class="ghost" id="bkRestore">↩️ Ripristina…</button>
+      </div>
+      <div class="cal-test" id="bkStatus"></div>
+
+      <h3>Aggiornamenti</h3>
+      <div class="upd"><span id="updText">…</span></div>
+      <div class="btn-row">
+        <button class="ghost" id="updCheck">🔄 Controlla ora</button>
+        <button class="primary" id="updInstall" hidden>Riavvia e aggiorna</button>
+        <button class="ghost" id="updPage">Pagina delle versioni</button>
+      </div>
+
       <h3>Aspetto e finestra</h3>
       <div class="seg" id="themeSeg"><button data-t="dark">🌙 Scuro</button><button data-t="light">☀️ Chiaro</button><button data-t="auto">🖥️ Come Windows</button></div>
       <div class="swatches" id="accentColors"></div>
@@ -244,7 +330,9 @@
     </div>
   </div>
 
+  <script src="nlp.js"></script>
   <script src="app.js"></script>
   <script src="features.js"></script>
+  <script src="features2.js"></script>
 </body>
 </html>

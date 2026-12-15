@@ -25,13 +25,21 @@ const DEFAULTS = () => ({
     calView: 'month',       // month | week
     pomo: { focus: 25, short: 5, long: 15, every: 4 },
     pomoStats: { date: '', count: 0 },
+    pinned: false,
+    quickShortcut: 'CommandOrControl+Alt+N',
+    backupEnabled: true,
+    backupDir: '',
+    lastBackup: '',
+    widgets: {},
     googleClientId: '',
     googleClientSecret: '',
   },
   accounts: [],  // { id, provider: 'google', email, refreshToken (cifrato) }
   calendars: [], // { id, type: 'ical'|'google', name, url | accountId+googleId, color, enabled }
-  tasks: [],     // { id, title, done, due, remindAt, priority, reminded }
+  tasks: [],     // { id, title, done, due, remindAt, priority, reminded, repeat, subtasks: [{id,text,done}], notes }
   notes: [],     // { id, title, text, color, remindAt, reminded, pinned }
+  focusLog: {},  // 'AAAA-MM-GG' -> { pomos, minutes }
+  doneLog: {},   // 'AAAA-MM-GG' -> numero task completati
 });
 
 function init(dir) {

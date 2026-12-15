@@ -1,15 +1,23 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, screen, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, screen, nativeImage, shell, globalShortcut, dialog } = require('electron');
 const path = require('path');
 const crypto = require('crypto');
 const store = require('./store');
 const calendars = require('./calendars');
 const google = require('./google');
+const backup = require('./backup');
+const tasksio = require('./tasksio');
+const updater = require('./updater');
+const NLP = require('./renderer/nlp.js');
 
 const APP_ID = 'it.deskcal.app';
 let win = null;
 let tray = null;
+let quickWin = null;
+const widgets = {}; // name -> BrowserWindow
+const WIDGETS = { agenda: { title: 'Agenda', w: 320, h: 420 }, notes: { title: 'Note', w: 340, h: 440 }, focus: { title: 'Pomodoro', w: 280, h: 340 } };
 let reminderTimer = null;
+let shortcutOk = true;
 let syncTimer = null;
 const notifiedEvents = new Set(); // chiavi eventi già notificati in questa sessione
 
@@ -68,6 +76,8 @@ function createWindow() {
   win.on('move', saveBounds);
   win.on('resize', saveBounds);
 
+  applyPinned(win);
+
   // Chiudere la finestra la nasconde: l'app resta nella tray
   win.on('close', (e) => {
     if (!app.isQuitting) {
@@ -82,6 +92,159 @@ function createWindow() {
     return { action: 'deny' };
   });
 }
+
+// ---------- Widget separati ----------
+function widgetState(name) { return (store.get().settings.widgets || {})[name] || {}; }
+
+function openWidget(name) {
+  if (!WIDGETS[name]) return;
+  if (widgets[name] && !widgets[name].isDestroyed()) { widgets[name].show(); return; }
+  const s = store.get().settings;
+  const st = widgetState(name);
+  const { workArea } = screen.getPrimaryDisplay();
+  const i = Object.keys(WIDGETS).indexOf(name);
+  const bounds = st.bounds || { width: WIDGETS[name].w, height: WIDGETS[name].h, x: workArea.x + 20 + i * 30, y: workArea.y + 20 + i * 30 };
+  const w = new BrowserWindow({
+    ...bounds, minWidth: 240, minHeight: 200, frame: false, transparent: true, resizable: true,
+    skipTaskbar: true, alwaysOnTop: !!s.alwaysOnTop, backgroundColor: '#00000000', icon: iconPath(),
+    title: `DeskCal · ${WIDGETS[name].title}`, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  widgets[name] = w;
+  w.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { widget: name } });
+  w.once('ready-to-show', () => { w.setOpacity(s.opacity ?? 1); w.showInactive(); });
+  const save = debounce(() => {
+    if (w.isDestroyed()) return;
+    store.update((d) => { d.settings.widgets = d.settings.widgets || {}; d.settings.widgets[name] = { ...(d.settings.widgets[name] || {}), bounds: w.getBounds() }; });
+  }, 500);
+  w.on('move', save);
+  w.on('resize', save);
+  w.on('closed', () => { delete widgets[name]; });
+  w.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  applyPinned(w);
+  setWidgetOpen(name, true);
+}
+
+function closeWidget(name, remember = true) {
+  const w = widgets[name];
+  if (w && !w.isDestroyed()) w.destroy();
+  delete widgets[name];
+  if (remember) setWidgetOpen(name, false);
+}
+
+function setWidgetOpen(name, open) {
+  store.update((d) => { d.settings.widgets = d.settings.widgets || {}; d.settings.widgets[name] = { ...(d.settings.widgets[name] || {}), open }; });
+  refreshTrayMenu();
+  send('data:changed', pub());
+}
+
+// ---------- Modalità "incollata al desktop" ----------
+// Resta sotto le altre finestre, non si sposta e ricompare dopo "Mostra desktop" (Win+D).
+function applyPinned(w) {
+  const s = store.get().settings;
+  const pinned = !!s.pinned;
+  w.setMovable(!pinned);
+  w.setResizable(!pinned);
+  w.setAlwaysOnTop(pinned ? false : !!s.alwaysOnTop);
+  if (w === win) w.setSkipTaskbar(pinned || !s.showInTaskbar);
+  if (!w.pinHooked) {
+    w.pinHooked = true;
+    w.on('minimize', () => {
+      if (store.get().settings.pinned) setTimeout(() => { if (!w.isDestroyed()) { w.restore(); w.showInactive(); } }, 150);
+    });
+  }
+}
+setInterval(() => {
+  if (!store.get || !app.isReady()) return;
+  let pinned = false;
+  try { pinned = !!store.get().settings.pinned; } catch { return; }
+  if (!pinned) return;
+  for (const w of [win, ...Object.values(widgets)]) {
+    if (w && !w.isDestroyed() && w.isMinimized() && !w.userHidden) { w.restore(); w.showInactive(); }
+  }
+}, 2000);
+
+// ---------- Aggiunta rapida ----------
+function openQuickAdd() {
+  if (quickWin && !quickWin.isDestroyed()) { quickWin.show(); quickWin.focus(); return; }
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  quickWin = new BrowserWindow({
+    width: 560, height: 168, x: Math.round(workArea.x + (workArea.width - 560) / 2), y: Math.round(workArea.y + workArea.height * 0.22),
+    frame: false, transparent: true, resizable: false, skipTaskbar: true, alwaysOnTop: true, show: false, backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  quickWin.loadFile(path.join(__dirname, 'renderer', 'quick.html'));
+  quickWin.once('ready-to-show', () => { quickWin.show(); quickWin.focus(); });
+  quickWin.on('blur', () => { if (quickWin && !quickWin.isDestroyed()) quickWin.close(); });
+  quickWin.on('closed', () => { quickWin = null; });
+}
+
+function registerShortcut() {
+  globalShortcut.unregisterAll();
+  const acc = store.get().settings.quickShortcut || 'CommandOrControl+Alt+N';
+  try { return globalShortcut.register(acc, openQuickAdd); } catch { return false; }
+}
+
+// ---------- Pomodoro (stato condiviso tra finestra principale e widget) ----------
+const pomo = { mode: 'focus', running: false, endAt: 0, remaining: null, round: 0, taskId: '' };
+let pomoTimer = null;
+function pomoDur(mode) {
+  const p = { focus: 25, short: 5, long: 15, every: 4, ...(store.get().settings.pomo || {}) };
+  return Math.max(1, Number(p[mode]) || 1) * 60000;
+}
+function pomoState() {
+  if (pomo.remaining == null) pomo.remaining = pomoDur(pomo.mode);
+  return { ...pomo, total: pomoDur(pomo.mode), now: Date.now() };
+}
+function pomoBroadcast() { send('pomo:state', pomoState()); refreshTrayMenu(); }
+function pomoSetMode(mode) {
+  clearTimeout(pomoTimer);
+  Object.assign(pomo, { mode, running: false, endAt: 0, remaining: pomoDur(mode) });
+}
+function pomoFinish(completed) {
+  clearTimeout(pomoTimer);
+  const wasFocus = pomo.mode === 'focus';
+  if (wasFocus && completed) {
+    pomo.round += 1;
+    const minutes = Math.round(pomoDur('focus') / 60000);
+    const key = dayKey(new Date());
+    store.update((d) => {
+      d.focusLog = d.focusLog || {};
+      const e = d.focusLog[key] || { pomos: 0, minutes: 0 };
+      d.focusLog[key] = { pomos: e.pomos + 1, minutes: e.minutes + minutes };
+      d.settings.pomoStats = { date: new Date().toDateString(), count: d.focusLog[key].pomos };
+    });
+    const task = store.get().tasks.find((t) => t.id === pomo.taskId);
+    notify('🍅 Sessione completata', `Ottimo lavoro${task ? ' su “' + task.title + '”' : ''}! Prenditi una pausa.`, () => send('ui:focus', { kind: 'pomodoro' }));
+  } else if (completed) {
+    notify('☕ Pausa terminata', 'Si torna a concentrarsi.', () => send('ui:focus', { kind: 'pomodoro' }));
+  }
+  const every = Number(store.get().settings.pomo?.every) || 4;
+  pomoSetMode(wasFocus ? (pomo.round > 0 && pomo.round % every === 0 && completed ? 'long' : 'short') : 'focus');
+  send('data:changed', pub());
+  pomoBroadcast();
+}
+function pomoAction(action, arg) {
+  pomoState();
+  if (action === 'start' && !pomo.running) {
+    pomo.running = true;
+    pomo.endAt = Date.now() + pomo.remaining;
+    clearTimeout(pomoTimer);
+    pomoTimer = setTimeout(() => pomoFinish(true), pomo.remaining);
+  } else if (action === 'pause' && pomo.running) {
+    pomo.remaining = Math.max(0, pomo.endAt - Date.now());
+    pomo.running = false;
+    clearTimeout(pomoTimer);
+  } else if (action === 'reset') pomoSetMode(pomo.mode);
+  else if (action === 'mode') pomoSetMode(arg);
+  else if (action === 'skip') { pomoFinish(false); return pomoState(); }
+  else if (action === 'task') pomo.taskId = arg || '';
+  else if (action === 'durations' && !pomo.running) pomo.remaining = pomoDur(pomo.mode);
+  pomoBroadcast();
+  return pomoState();
+}
+
+function dayKey(d) { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
 
 function showWindow() {
   if (!win) return;
@@ -100,11 +263,19 @@ function buildTray() {
 function refreshTrayMenu() {
   if (!tray) return;
   const s = store.get().settings;
+  const pomoLbl = pomo.running ? `⏸ Pausa Pomodoro (${pomo.mode === 'focus' ? 'focus' : 'pausa'})` : '▶ Avvia Pomodoro';
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Mostra / nascondi', click: () => (win.isVisible() ? win.hide() : showWindow()) },
+    { label: `Aggiunta rapida… (${(s.quickShortcut || 'Ctrl+Alt+N').replace('CommandOrControl', 'Ctrl')})`, click: openQuickAdd },
+    { label: pomoLbl, click: () => pomoAction(pomo.running ? 'pause' : 'start') },
     { label: 'Aggiorna calendari', click: () => syncCalendars(true) },
     { type: 'separator' },
-    { label: 'Sempre in primo piano', type: 'checkbox', checked: !!s.alwaysOnTop, click: (i) => applySettings({ alwaysOnTop: i.checked }) },
+    { label: 'Widget', submenu: Object.entries(WIDGETS).map(([name, w]) => ({
+      label: w.title, type: 'checkbox', checked: !!(widgets[name] && !widgets[name].isDestroyed()),
+      click: (i) => (i.checked ? openWidget(name) : closeWidget(name)),
+    })) },
+    { label: 'Incolla al desktop', type: 'checkbox', checked: !!s.pinned, click: (i) => applySettings({ pinned: i.checked }) },
+    { label: 'Sempre in primo piano', type: 'checkbox', checked: !!s.alwaysOnTop, enabled: !s.pinned, click: (i) => applySettings({ alwaysOnTop: i.checked }) },
     { label: 'Avvia con Windows', type: 'checkbox', checked: !!s.autostart, click: (i) => applySettings({ autostart: i.checked }) },
     { type: 'separator' },
     { label: 'Esci', click: () => { app.isQuitting = true; app.quit(); } },
@@ -114,11 +285,15 @@ function refreshTrayMenu() {
 function applySettings(patch) {
   const d = store.update((d) => { Object.assign(d.settings, patch); });
   const s = d.settings;
-  if (win) {
-    win.setAlwaysOnTop(!!s.alwaysOnTop);
-    win.setSkipTaskbar(!s.showInTaskbar);
-    win.setOpacity(Math.min(1, Math.max(0.4, s.opacity ?? 1)));
+  for (const w of [win, ...Object.values(widgets)]) {
+    if (!w || w.isDestroyed()) continue;
+    w.setAlwaysOnTop(!!s.alwaysOnTop);
+    if (w === win) w.setSkipTaskbar(!s.showInTaskbar);
+    w.setOpacity(Math.min(1, Math.max(0.4, s.opacity ?? 1)));
+    applyPinned(w);
   }
+  if ('quickShortcut' in patch) registerShortcut();
+  if ('pomo' in patch) pomoAction('durations');
   if ('autostart' in patch && app.isPackaged) {
     // La versione "portable" gira da una cartella temporanea: registra l'exe originale
     const portable = process.env.PORTABLE_EXECUTABLE_FILE;
@@ -135,11 +310,14 @@ function pub(d = store.get()) {
   d.accounts = (d.accounts || []).map(({ refreshToken, ...a }) => a);
   d.settings.googleBuiltIn = google.credentials(d.settings).builtIn;
   d.settings.googleReady = !!google.credentials(d.settings).id;
+  d.settings.backupDirEffective = backup.dirFor(d.settings);
+  d.settings.openWidgets = Object.keys(widgets).filter((n) => widgets[n] && !widgets[n].isDestroyed());
+  d.settings.shortcutOk = shortcutOk;
   return d;
 }
 
 function send(channel, payload) {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
 }
 
 // ---------- Calendari ----------
@@ -238,15 +416,31 @@ function checkReminders() {
 // ---------- IPC ----------
 ipcMain.handle('data:get', () => pub());
 ipcMain.handle('data:saveItem', (_e, kind, item) => {
+  item = { ...item };
   if (!['notes', 'tasks', 'calendars'].includes(kind)) throw new Error('kind non valido');
+  let rolled = null;
   const d = store.update((d) => {
     const list = d[kind];
     const i = list.findIndex((x) => x.id === item.id);
     // Se il promemoria è stato cambiato, riattivalo
     if (i >= 0 && list[i].remindAt !== item.remindAt) item.reminded = false;
+    if (kind === 'tasks' && item.done && (i < 0 || !list[i].done)) {
+      d.doneLog = d.doneLog || {};
+      const k = dayKey(new Date());
+      d.doneLog[k] = (d.doneLog[k] || 0) + 1;
+      const base = i >= 0 ? { ...list[i], ...item } : item;
+      // Task ricorrente: invece di chiuderlo passa alla prossima scadenza
+      if (base.repeat && base.repeat !== 'none') {
+        const next = NLP.nextOccurrence(base.due || new Date(), base.repeat, new Date()).toISOString();
+        item = { ...item, done: false, doneAt: null, due: next, remindAt: next, reminded: false, lastDoneAt: Date.now(),
+          subtasks: (base.subtasks || []).map((st) => ({ ...st, done: false })) };
+        rolled = next;
+      }
+    }
     if (i >= 0) list[i] = { ...list[i], ...item };
     else list.unshift({ ...item, createdAt: Date.now() });
   });
+  if (rolled) d.rolled = { id: item.id, next: rolled };
   if (kind === 'calendars') syncCalendars(true);
   return pub(d);
 });
@@ -317,14 +511,96 @@ ipcMain.handle('calendars:test', async (_e, url) => {
 });
 ipcMain.on('win:minimize', () => win && win.hide());
 ipcMain.on('win:openExternal', (_e, url) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); });
-// Pomodoro: la notifica di fine sessione parte dal processo principale (affidabile anche a finestra nascosta)
-let pomoTimer = null;
-ipcMain.on('pomodoro:schedule', (_e, at, title, body) => {
-  clearTimeout(pomoTimer);
-  const ms = Math.max(0, Number(at) - Date.now());
-  pomoTimer = setTimeout(() => { notify(title, body, () => send('ui:focus', { kind: 'pomodoro' })); send('pomodoro:done'); }, ms);
+ipcMain.handle('pomo:get', () => pomoState());
+ipcMain.handle('pomo:action', (_e, action, arg) => pomoAction(action, arg));
+
+// Widget, aggiunta rapida
+ipcMain.handle('widget:toggle', (_e, name, open) => { if (open) openWidget(name); else closeWidget(name); return pub(); });
+ipcMain.on('widget:close', (e) => { const name = Object.keys(widgets).find((n) => widgets[n].webContents === e.sender); if (name) closeWidget(name); });
+ipcMain.on('quick:open', () => openQuickAdd());
+ipcMain.on('quick:close', () => { if (quickWin && !quickWin.isDestroyed()) quickWin.close(); });
+ipcMain.handle('quick:save', (_e, kind, item) => {
+  const id = crypto.randomBytes(6).toString('hex');
+  store.update((d) => { d[kind === 'note' ? 'notes' : 'tasks'].unshift({ ...item, id, createdAt: Date.now(), updatedAt: Date.now() }); });
+  send('data:changed', pub());
+  return true;
 });
-ipcMain.on('pomodoro:cancel', () => clearTimeout(pomoTimer));
+
+// Importa / esporta task
+ipcMain.handle('tasks:export', async (e, format) => {
+  const tasks = store.get().tasks;
+  const ext = format === 'csv' ? 'csv' : 'ics';
+  const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), {
+    title: 'Esporta task', defaultPath: path.join(app.getPath('documents'), `deskcal-task.${ext}`),
+    filters: [ext === 'csv' ? { name: 'CSV (Outlook, Excel)', extensions: ['csv'] } : { name: 'Calendario iCal', extensions: ['ics'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  require('fs').writeFileSync(r.filePath, ext === 'csv' ? tasksio.toCsv(tasks) : tasksio.toIcs(tasks), 'utf8');
+  shell.showItemInFolder(r.filePath);
+  return { file: r.filePath, count: tasks.length };
+});
+function addImported(list) {
+  const existing = new Set(store.get().tasks.map((t) => `${t.title}|${t.due || ''}`.toLowerCase()));
+  const fresh = list.filter((t) => !existing.has(`${t.title}|${t.due || ''}`.toLowerCase()));
+  store.update((d) => { d.tasks = [...fresh.map((t) => ({ ...t, createdAt: Date.now() })), ...d.tasks]; });
+  send('data:changed', pub());
+  return { added: fresh.length, skipped: list.length - fresh.length };
+}
+ipcMain.handle('tasks:importFile', async (e) => {
+  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
+    title: 'Importa task', properties: ['openFile'],
+    filters: [{ name: 'Task (ics, csv, json, txt)', extensions: ['ics', 'csv', 'json', 'txt'] }],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return addImported(tasksio.importFile(r.filePaths[0]));
+});
+ipcMain.handle('tasks:importText', (_e, text) => addImported(tasksio.fromText(text)));
+
+// Backup
+ipcMain.handle('backup:now', () => { const f = backup.run(store.get(), { force: true }); store.update((d) => { d.settings.lastBackup = new Date().toISOString(); }); send('data:changed', pub()); return f; });
+ipcMain.handle('backup:chooseDir', async (e) => {
+  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), { title: 'Cartella per i backup', properties: ['openDirectory', 'createDirectory'], defaultPath: backup.dirFor(store.get().settings) });
+  if (r.canceled || !r.filePaths[0]) return pub();
+  return applySettings({ backupDir: r.filePaths[0] });
+});
+ipcMain.handle('backup:open', () => { const dir = backup.dirFor(store.get().settings); require('fs').mkdirSync(dir, { recursive: true }); shell.openPath(dir); });
+ipcMain.handle('backup:restore', async (e) => {
+  const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(e.sender), {
+    title: 'Ripristina un backup', properties: ['openFile'], defaultPath: backup.dirFor(store.get().settings), filters: [{ name: 'Backup DeskCal', extensions: ['json'] }],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const data = backup.read(r.filePaths[0]);
+  // prima del ripristino salva lo stato attuale, per sicurezza
+  try { backup.run(store.get(), { force: true }); } catch { /* ignora */ }
+  store.update((d) => {
+    const keepBounds = d.settings.bounds;
+    const keepAccounts = d.accounts;
+    Object.keys(d).forEach((k) => delete d[k]);
+    Object.assign(d, data);
+    d.settings = { ...d.settings, bounds: keepBounds };
+    d.accounts = keepAccounts || [];
+  });
+  send('data:changed', pub());
+  syncCalendars(true);
+  return { tasks: data.tasks.length, notes: data.notes.length, calendars: (data.calendars || []).length };
+});
+function autoBackup() {
+  const d = store.get();
+  if (d.settings.backupEnabled === false) return;
+  try {
+    const f = backup.run(d);
+    if (f) { store.update((x) => { x.settings.lastBackup = new Date().toISOString(); x.settings.backupError = ''; }); send('data:changed', pub()); }
+  } catch (err) {
+    store.update((x) => { x.settings.backupError = String(err.message || err); });
+  }
+}
+
+// Aggiornamenti
+let updStatus = {};
+ipcMain.handle('update:check', () => { updater.check(); return updater.getStatus(); });
+ipcMain.handle('update:status', () => updater.getStatus());
+ipcMain.handle('update:install', () => updater.installNow());
+
 ipcMain.handle('notify:test', () => notify('DeskCal', 'Le notifiche funzionano 🎉'));
 
 // ---------- Avvio ----------
@@ -333,12 +609,18 @@ app.whenReady().then(() => {
   store.init(app.getPath('userData'));
   createWindow();
   buildTray();
+  shortcutOk = registerShortcut();
+  for (const [name, st] of Object.entries(store.get().settings.widgets || {})) if (st.open) openWidget(name);
+  setTimeout(autoBackup, 20 * 1000);
+  setInterval(autoBackup, 3 * 3600 * 1000);
+  updater.init((st) => { updStatus = st; send('update:status', updater.getStatus()); });
   syncCalendars();
   scheduleSync();
   checkReminders();
   reminderTimer = setInterval(checkReminders, 15 * 1000);
 });
 
+app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('before-quit', () => { app.isQuitting = true; clearInterval(reminderTimer); clearInterval(syncTimer); });
 app.on('window-all-closed', (e) => e.preventDefault());
 

@@ -46,4 +46,7 @@ jobs:
           name: DeskCal ${{ steps.ver.outputs.v }}
           target_commitish: ${{ github.sha }}
           overwrite_files: true
-          files: dist/*.exe
+          files: |
+            dist/*.exe
+            dist/latest.yml
+            dist/*.blockmap
