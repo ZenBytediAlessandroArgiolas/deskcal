@@ -280,6 +280,8 @@ function openSettings() {
     await setSettings({ accent: pair[0], accent2: pair[1] });
   });
   renderCalList();
+  renderAccounts();
+  $('#gStatus').textContent = '';
   $('#settingsModal').hidden = false;
 }
 
@@ -290,11 +292,61 @@ function renderCalList() {
     return `<li class="cal-item" data-id="${esc(c.id)}">
       <input type="checkbox" class="cal-on" ${c.enabled !== false ? 'checked' : ''} title="Mostra/nascondi" />
       <input type="color" class="cal-color" value="${esc(c.color)}" title="Colore" />
-      <div class="nm"><b>${esc(c.name)}</b>${err ? `<small class="err">⚠️ ${esc(err)}</small>` : `<small>${c.enabled === false ? 'nascosto' : count + ' eventi'} · ${esc(c.url)}</small>`}</div>
+      <div class="nm"><b>${esc(c.name)}</b>${err ? `<small class="err">⚠️ ${esc(err)}</small>` : `<small>${c.enabled === false ? 'nascosto' : count + ' eventi'} · ${esc(c.type === 'google' ? 'Google · ' + (accEmail(c.accountId) || '') : c.url)}</small>`}</div>
       <button class="cal-del" title="Rimuovi">✕</button>
     </li>`;
   }).join('');
 }
+
+function accEmail(id) { return (state.data.accounts || []).find((a) => a.id === id)?.email; }
+
+function renderAccounts() {
+  const s = state.data.settings;
+  const accs = state.data.accounts || [];
+  $('#gSetup').hidden = !!s.googleBuiltIn || (s.googleReady && accs.length > 0);
+  $('#gClientId').value = s.googleClientId || '';
+  $('#gClientSecret').value = s.googleClientSecret || '';
+  $('#accList').innerHTML = accs.map((a) => {
+    const n = state.data.calendars.filter((c) => c.accountId === a.id).length;
+    return `<li class="cal-item acc-item" data-id="${esc(a.id)}">
+      <span class="av">${esc((a.email || '?')[0].toUpperCase())}</span>
+      <div class="nm"><b>${esc(a.email)}</b><small>${n} calendari mostrati</small></div>
+      <button class="act" data-act="pick">Scegli calendari</button>
+      <button data-act="remove" title="Scollega account">✕</button>
+    </li>`;
+  }).join('');
+  $('#gSignIn').innerHTML = `<span class="g">G</span> ${accs.length ? 'Collega un altro account Google' : 'Collega account Google'}`;
+}
+
+async function openGooglePicker(accountId, isNew) {
+  const email = accEmail(accountId);
+  $('#gPickEmail').textContent = email;
+  $('#gPickList').innerHTML = '<li class="empty">Carico i calendari…</li>';
+  $('#gPickModal').hidden = false;
+  let list;
+  try { list = await api.googleListCalendars(accountId); } catch (err) {
+    $('#gPickList').innerHTML = `<li class="empty" style="color:var(--danger)">⚠️ ${esc(cleanErr(err))}</li>`;
+    return;
+  }
+  list.sort((a, b) => (b.primary - a.primary) || a.name.localeCompare(b.name));
+  $('#gPickList').innerHTML = list.map((c, i) => `<li class="cal-item">
+      <input type="checkbox" data-i="${i}" ${(isNew ? c.primary || c.selected : c.added) ? 'checked' : ''} />
+      <span class="dot" style="background:${esc(c.color)}"></span>
+      <div class="nm"><b>${esc(c.name)}</b>${c.primary ? '<small>principale</small>' : ''}</div>
+    </li>`).join('') || '<li class="empty">Nessun calendario trovato</li>';
+  $('#gPickList').onclick = (e) => {
+    const li = e.target.closest('.cal-item'); if (!li || e.target.tagName === 'INPUT') return;
+    const cb = li.querySelector('input'); cb.checked = !cb.checked;
+  };
+  $('#gPickSave').onclick = async () => {
+    const chosen = $$('#gPickList input:checked').map((cb) => list[Number(cb.dataset.i)]);
+    state.data = await api.googleSetCalendars(accountId, chosen.map(({ googleId, name, color }) => ({ googleId, name, color })));
+    closeModal('#gPickModal');
+    renderAccounts(); renderCalList();
+  };
+}
+
+function cleanErr(err) { return String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
 
 async function setSettings(patch) { state.data = await api.setSettings(patch); }
 
@@ -407,6 +459,41 @@ function bind() {
   $('#noteModal').onkeydown = (e) => { if (e.key === 'Enter' && e.ctrlKey) saveNote(); };
 
   // Impostazioni
+  // Google
+  $('#gHowto').onclick = (e) => { e.preventDefault(); $('#gHowtoBox').hidden = !$('#gHowtoBox').hidden; };
+  $('#settingsModal').addEventListener('click', (e) => { const a = e.target.closest('a[data-url]'); if (a) { e.preventDefault(); api.openExternal(a.dataset.url); } });
+  $('#gClientId').onchange = (e) => setSettings({ googleClientId: e.target.value.trim() });
+  $('#gClientSecret').onchange = (e) => setSettings({ googleClientSecret: e.target.value.trim() });
+  $('#gSignIn').onclick = async () => {
+    const st = $('#gStatus');
+    if (!state.data.settings.googleBuiltIn) {
+      await setSettings({ googleClientId: $('#gClientId').value.trim(), googleClientSecret: $('#gClientSecret').value.trim() });
+    }
+    if (!state.data.settings.googleReady) { st.className = 'cal-test err'; st.textContent = 'Inserisci prima ID client e Client secret (vedi “Come si crea?”).'; $('#gHowtoBox').hidden = false; return; }
+    $('#gSignIn').disabled = true;
+    st.className = 'cal-test'; st.textContent = 'Completa l\'accesso nella finestra del browser che si è aperta…';
+    try {
+      const r = await api.googleSignIn();
+      state.data = await api.getData();
+      st.className = 'cal-test ok'; st.textContent = `✓ Collegato ${r.email}`;
+      renderAccounts();
+      openGooglePicker(r.accountId, !state.data.calendars.some((c) => c.accountId === r.accountId));
+    } catch (err) {
+      st.className = 'cal-test err'; st.textContent = cleanErr(err);
+    } finally { $('#gSignIn').disabled = false; }
+  };
+  $('#accList').onclick = async (e) => {
+    const b = e.target.closest('button[data-act]'); if (!b) return;
+    const id = b.closest('.acc-item').dataset.id;
+    if (b.dataset.act === 'pick') openGooglePicker(id, false);
+    if (b.dataset.act === 'remove') {
+      if (b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = 'Scollega?'; setTimeout(() => { b.dataset.confirm = ''; b.textContent = '✕'; }, 3000); return; }
+      state.data = await api.googleRemoveAccount(id);
+      renderAccounts(); renderCalList();
+    }
+  };
+  $('#gPickCancel').onclick = () => closeModal('#gPickModal');
+
   $('#settingsClose').onclick = () => closeModal('#settingsModal');
   $('#howto').onclick = (e) => { e.preventDefault(); $('#howtoBox').hidden = !$('#howtoBox').hidden; };
   $('#calForm').onsubmit = async (e) => {

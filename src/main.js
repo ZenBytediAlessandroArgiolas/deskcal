@@ -1,8 +1,10 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, screen, nativeImage, shell } = require('electron');
 const path = require('path');
+const crypto = require('crypto');
 const store = require('./store');
 const calendars = require('./calendars');
+const google = require('./google');
 
 const APP_ID = 'it.deskcal.app';
 let win = null;
@@ -124,8 +126,16 @@ function applySettings(patch) {
   }
   if ('syncMinutes' in patch) scheduleSync();
   refreshTrayMenu();
-  send('data:changed', store.get());
-  return store.get();
+  send('data:changed', pub());
+  return pub();
+}
+
+// Dati per l'interfaccia: senza token
+function pub(d = store.get()) {
+  d.accounts = (d.accounts || []).map(({ refreshToken, ...a }) => a);
+  d.settings.googleBuiltIn = google.credentials(d.settings).builtIn;
+  d.settings.googleReady = !!google.credentials(d.settings).id;
+  return d;
 }
 
 function send(channel, payload) {
@@ -141,13 +151,19 @@ async function syncCalendars(force = false) {
   if (syncing && !force) return;
   syncing = true;
   send('calendars:status', { syncing: true });
-  const cals = store.get().calendars.filter((c) => c.enabled !== false && c.url);
+  const data = store.get();
+  const cals = data.calendars.filter((c) => c.enabled !== false && (c.url || c.type === 'google'));
   const now = new Date();
   const from = new Date(now.getFullYear(), now.getMonth() - 2, 1);
   const to = new Date(now.getFullYear(), now.getMonth() + 7, 1);
   const results = await Promise.all(cals.map(async (c) => {
     try {
-      const evs = await calendars.fetchCalendar(c, from, to);
+      let evs;
+      if (c.type === 'google') {
+        const acc = data.accounts.find((a) => a.id === c.accountId);
+        if (!acc) throw new Error('Account Google non più collegato');
+        evs = await google.fetchEvents(acc, data.settings, c, from, to);
+      } else evs = await calendars.fetchCalendar(c, from, to);
       return { id: c.id, events: evs, error: null };
     } catch (err) {
       return { id: c.id, events: [], error: String(err.message || err) };
@@ -212,11 +228,11 @@ function checkReminders() {
     }
   }
 
-  if (changed) send('data:changed', store.get());
+  if (changed) send('data:changed', pub());
 }
 
 // ---------- IPC ----------
-ipcMain.handle('data:get', () => store.get());
+ipcMain.handle('data:get', () => pub());
 ipcMain.handle('data:saveItem', (_e, kind, item) => {
   if (!['notes', 'tasks', 'calendars'].includes(kind)) throw new Error('kind non valido');
   const d = store.update((d) => {
@@ -228,18 +244,64 @@ ipcMain.handle('data:saveItem', (_e, kind, item) => {
     else list.unshift({ ...item, createdAt: Date.now() });
   });
   if (kind === 'calendars') syncCalendars(true);
-  return d;
+  return pub(d);
 });
 ipcMain.handle('data:deleteItem', (_e, kind, id) => {
   if (!['notes', 'tasks', 'calendars'].includes(kind)) throw new Error('kind non valido');
   const d = store.update((d) => { d[kind] = d[kind].filter((x) => x.id !== id); });
   if (kind === 'calendars') syncCalendars(true);
-  return d;
+  return pub(d);
 });
-ipcMain.handle('data:reorder', (_e, kind, ids) => store.update((d) => {
+ipcMain.handle('data:reorder', (_e, kind, ids) => pub(store.update((d) => {
   const map = new Map(d[kind].map((x) => [x.id, x]));
   d[kind] = ids.map((id) => map.get(id)).filter(Boolean).concat(d[kind].filter((x) => !ids.includes(x.id)));
-}));
+})));
+
+// ---------- Google ----------
+const newId = () => crypto.randomBytes(6).toString('hex');
+ipcMain.handle('google:signIn', async () => {
+  const r = await google.signIn(store.get().settings);
+  let acc = store.get().accounts.find((a) => a.provider === 'google' && a.email === r.email);
+  store.update((d) => {
+    if (acc) d.accounts.find((a) => a.id === acc.id).refreshToken = r.refreshToken;
+    else { acc = { id: newId(), provider: 'google', email: r.email, refreshToken: r.refreshToken }; d.accounts.push(acc); }
+  });
+  google.primeAccess(acc.id, r.access);
+  if (win) { win.show(); win.focus(); }
+  return { accountId: acc.id, email: r.email };
+});
+ipcMain.handle('google:listCalendars', async (_e, accountId) => {
+  const d = store.get();
+  const acc = d.accounts.find((a) => a.id === accountId);
+  if (!acc) throw new Error('Account non trovato');
+  const list = await google.listCalendars(acc, d.settings);
+  const added = new Set(d.calendars.filter((c) => c.accountId === accountId).map((c) => c.googleId));
+  return list.map((c) => ({ ...c, added: added.has(c.googleId) }));
+});
+ipcMain.handle('google:setCalendars', (_e, accountId, chosen) => {
+  // chosen: [{ googleId, name, color }] = calendari da mostrare per questo account
+  const ids = new Set(chosen.map((c) => c.googleId));
+  const d = store.update((d) => {
+    d.calendars = d.calendars.filter((c) => c.accountId !== accountId || ids.has(c.googleId));
+    for (const c of chosen) {
+      if (!d.calendars.some((x) => x.accountId === accountId && x.googleId === c.googleId)) {
+        d.calendars.push({ id: newId(), type: 'google', accountId, googleId: c.googleId, name: c.name, color: c.color, enabled: true });
+      }
+    }
+  });
+  syncCalendars(true);
+  return pub(d);
+});
+ipcMain.handle('google:removeAccount', async (_e, accountId) => {
+  const acc = store.get().accounts.find((a) => a.id === accountId);
+  if (acc) await google.revoke(acc);
+  const d = store.update((d) => {
+    d.accounts = d.accounts.filter((a) => a.id !== accountId);
+    d.calendars = d.calendars.filter((c) => c.accountId !== accountId);
+  });
+  syncCalendars(true);
+  return pub(d);
+});
 ipcMain.handle('settings:set', (_e, patch) => applySettings(patch));
 ipcMain.handle('calendars:sync', () => syncCalendars(true));
 ipcMain.handle('calendars:get', () => ({ events: lastEvents, errors: lastErrors, syncing }));

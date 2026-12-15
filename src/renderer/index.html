@@ -112,9 +112,37 @@
     </div>
   </div>
 
+  <!-- MODALE SCELTA CALENDARI GOOGLE -->
+  <div class="modal" id="gPickModal" hidden>
+    <div class="sheet">
+      <h3>Calendari di <span id="gPickEmail"></span></h3>
+      <p class="hint">Scegli quali calendari mostrare nel widget.</p>
+      <ul class="cal-list pick" id="gPickList"><li class="empty">Carico i calendari…</li></ul>
+      <div class="sheet-actions"><span class="spacer"></span><button class="ghost" id="gPickCancel">Annulla</button><button class="primary" id="gPickSave">Salva</button></div>
+    </div>
+  </div>
+
   <!-- MODALE IMPOSTAZIONI -->
   <div class="modal" id="settingsModal" hidden>
     <div class="sheet wide">
+      <h3>Account Google</h3>
+      <p class="hint">Collega uno o più account Google e scegli quali calendari mostrare. Funziona anche con i calendari aziendali e condivisi, senza copiare link.</p>
+      <div class="gsetup" id="gSetup">
+        <p class="hint">Prima volta: serve una chiave gratuita di Google (5 minuti, una sola volta). <a href="#" id="gHowto">Come si crea?</a></p>
+        <div class="howto" id="gHowtoBox" hidden>
+          1. Apri <a href="#" data-url="https://console.cloud.google.com/projectcreate">console.cloud.google.com</a> e crea un progetto (es. “DeskCal”).<br/>
+          2. <a href="#" data-url="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com">Abilita “Google Calendar API”</a>.<br/>
+          3. <a href="#" data-url="https://console.cloud.google.com/auth/branding">Schermata consenso OAuth</a>: tipo <i>Esterno</i> (o <i>Interno</i> se hai Workspace), nome app DeskCal, la tua email. Poi in “Destinatari” premi <b>Pubblica app</b> (in modalità “test” Google scollega l'account ogni 7 giorni). Al primo accesso Google dirà “app non verificata”: è normale, è la tua app → “Avanzate” → “Vai a DeskCal”.<br/>
+          4. <a href="#" data-url="https://console.cloud.google.com/auth/clients">Client</a> → “Crea client” → tipo <b>App desktop</b> → Crea.<br/>
+          5. Copia qui sotto “ID client” e “Client secret”.
+        </div>
+        <input id="gClientId" placeholder="ID client (…apps.googleusercontent.com)" />
+        <input id="gClientSecret" placeholder="Client secret (GOCSPX-…)" />
+      </div>
+      <ul class="cal-list" id="accList"></ul>
+      <button class="gbtn" id="gSignIn"><span class="g">G</span> Collega account Google</button>
+      <div class="cal-test" id="gStatus"></div>
+
       <h3>Calendari</h3>
       <p class="hint">Incolla il link iCal (.ics) di Google Calendar o Outlook. Puoi aggiungerne quanti vuoi.
         <a href="#" id="howto">Come trovo il link?</a></p>

@@ -20,8 +20,11 @@ const DEFAULTS = () => ({
     eventReminderMinutes: 10,
     weekStartsMonday: true,
     bounds: null,
+    googleClientId: '',
+    googleClientSecret: '',
   },
-  calendars: [], // { id, name, url, color, enabled }
+  accounts: [],  // { id, provider: 'google', email, refreshToken (cifrato) }
+  calendars: [], // { id, type: 'ical'|'google', name, url | accountId+googleId, color, enabled }
   tasks: [],     // { id, title, done, due, remindAt, priority, reminded }
   notes: [],     // { id, title, text, color, remindAt, reminded, pinned }
 });

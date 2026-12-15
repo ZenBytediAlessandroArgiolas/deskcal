@@ -13,6 +13,14 @@ Il pulsante "–" nasconde il widget: l'app resta nell'area di notifica (icona v
 
 I dati (calendari, task, note) sono salvati in `%APPDATA%\DeskCal\deskcal-data.json`.
 
+## Accesso diretto con l'account Google
+Impostazioni → "Account Google" → "Collega account Google". Si apre il browser per il login; poi scegli quali calendari mostrare. Puoi collegare più account e cambiare la scelta con "Scegli calendari".
+
+Serve una volta sola una chiave OAuth gratuita (la guida passo passo è nell'app, "Come si crea?"): progetto su console.cloud.google.com, Google Calendar API abilitata, schermata di consenso pubblicata, client di tipo **App desktop**. ID client e secret si incollano nelle impostazioni.
+In alternativa si possono salvare come *Secrets* del repository (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`): la build li integra nell'installer e nessuno deve più inserirli.
+
+L'accesso è in sola lettura (`calendar.readonly`). Il token è cifrato con le funzioni di Windows (DPAPI) nel file dati.
+
 ## Dove trovo il link iCal
 - **Google Calendar**: calendar.google.com → ⚙️ Impostazioni → clic sul calendario nella colonna a sinistra → "Integra calendario" → copia "Indirizzo segreto in formato iCal". Per un calendario pubblico va bene anche "Indirizzo pubblico in formato iCal".
 - **Outlook / Microsoft 365**: Outlook sul web → ⚙️ Impostazioni → Calendario → Calendari condivisi → "Pubblica un calendario" → scegli il calendario e "Può visualizzare tutti i dettagli" → Pubblica → copia il link ICS.
@@ -41,5 +49,5 @@ npm run dist       # crea installer (DeskCal Setup x.y.z.exe) e versione portabl
 - `src/renderer/` interfaccia (HTML/CSS/JS)
 
 ## Prossimi passi
-- Accesso diretto con account Google e Microsoft (OAuth) per vedere calendari privati senza link e creare eventi dall'app.
+- Accesso diretto con account Microsoft/Outlook; creazione di eventi dall'app.
 - Tema chiaro, widget più compatto "solo agenda".

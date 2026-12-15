@@ -202,3 +202,20 @@ input[type=range] { accent-color: var(--accent); }
 .muted { color: var(--muted); }
 
 .status { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 16px 8px; font-size: 11px; color: var(--muted); background: linear-gradient(transparent, rgba(10,10,18,.9)); pointer-events: none; text-align: center; }
+
+.gsetup { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.gsetup .hint { margin: 0; }
+.howto a { color: var(--accent-2); }
+.gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 9px; border-radius: 10px; border: 1px solid var(--border); background: #fff; color: #1f1f1f; font-weight: 600; }
+.gbtn:hover { filter: brightness(.95); }
+.gbtn:disabled { opacity: .6; cursor: wait; }
+.gbtn .g { font-weight: 800; background: conic-gradient(from -45deg, #ea4335 0 25%, #4285f4 0 50%, #34a853 0 75%, #fbbc05 0); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 17px; }
+.acc-item .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); flex: none; }
+.acc-item .act { color: var(--accent-2); font-size: 12px; }
+.acc-item .act:hover { color: var(--text) !important; }
+.cal-list.pick .cal-item { cursor: pointer; }
+.cal-list.pick .dot { flex: none; }
+.cal-list.pick input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+#gPickModal { z-index: 12; }
+.cal-item .nm b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acc-item .act { flex: none; }
