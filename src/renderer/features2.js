@@ -166,6 +166,24 @@ function renderFocusStats() {
     <div class="tip" id="chartTip" hidden></div>`;
 }
 
+// ---------- Link di prenotazione ----------
+function renderBooking() {
+  const links = state.data.settings.bookingLinks || [];
+  const row = $('#bookRow');
+  row.hidden = !links.length || WIDGET === 'notes' || WIDGET === 'focus';
+  row.innerHTML = links.map((l, i) => `<span class="book-chip" data-i="${i}" title="${esc(l.url)}">🔗 ${esc(l.name || 'Prenotazione')}
+      <button data-act="copy">Copia</button><button data-act="open" title="Apri">↗</button></span>`).join('');
+  $('#bookList').innerHTML = links.map((l, i) => `<li class="cal-item" data-i="${i}"><span>🔗</span>
+      <div class="nm"><b>${esc(l.name || 'Prenotazione')}</b><small>${esc(l.url)}</small></div>
+      <button class="cal-del" data-act="del" title="Rimuovi">✕</button></li>`).join('');
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); return ok;
+  }
+}
+
 // ---------- Avvio ----------
 function initFeatures2() {
   setupWidgetMode();
@@ -194,6 +212,32 @@ function initFeatures2() {
   $('#tmCancel').onclick = () => closeModal('#taskModal');
   $('#tmDelete').onclick = async () => { state.data = await api.deleteItem('tasks', editingTask.id); closeModal('#taskModal'); renderTasks(); renderCalendar(); renderAgenda(); };
   $('#taskModal').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.ctrlKey) saveTaskModal(); });
+
+  // link di prenotazione
+  $('#bookHowto').onclick = (e) => { e.preventDefault(); $('#bookHowtoBox').hidden = !$('#bookHowtoBox').hidden; };
+  $('#bookForm').onsubmit = async (e) => {
+    e.preventDefault();
+    let url = $('#bookUrl').value.trim(); if (!url) return;
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    const links = [...(state.data.settings.bookingLinks || []), { name: $('#bookName').value.trim() || 'Prenota una consulenza', url }];
+    await setSettings({ bookingLinks: links });
+    $('#bookName').value = ''; $('#bookUrl').value = '';
+    renderBooking();
+  };
+  $('#bookList').onclick = async (e) => {
+    const b = e.target.closest('[data-act="del"]'); if (!b) return;
+    const i = Number(b.closest('li').dataset.i);
+    await setSettings({ bookingLinks: (state.data.settings.bookingLinks || []).filter((_, j) => j !== i) });
+    renderBooking();
+  };
+  $('#bookRow').onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const l = (state.data.settings.bookingLinks || [])[Number(b.closest('.book-chip').dataset.i)]; if (!l) return;
+    if (b.dataset.act === 'open') api.openExternal(l.url);
+    else if (await copyText(l.url)) { b.textContent = '✓ Copiato'; setTimeout(() => (b.textContent = 'Copia'), 1500); }
+  };
+  renderBooking();
+  api.on('data:changed', renderBooking);
 
   // impostazioni: widget, desktop, scorciatoia
   $('#widgetToggles').onchange = async (e) => { state.data = await api.toggleWidget(e.target.dataset.w, e.target.checked); };

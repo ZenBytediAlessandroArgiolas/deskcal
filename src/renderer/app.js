@@ -297,7 +297,7 @@ function openSettings() {
 
 function renderCalList() {
   $('#calList').innerHTML = state.data.calendars.map((c) => {
-    const err = state.errors[c.id];
+    const err = state.errors[c.id] || (state.warnings || {})[c.id];
     const count = state.events.filter((e) => e.calendarId === c.id).length;
     return `<li class="cal-item" data-id="${esc(c.id)}">
       <input type="checkbox" class="cal-on" ${c.enabled !== false ? 'checked' : ''} title="Mostra/nascondi" />
@@ -372,7 +372,9 @@ function closeModal(sel) { $(sel).hidden = true; }
 function setStatus() {
   const el = $('#status');
   const errs = Object.values(state.errors).filter(Boolean).length;
+  const warns = Object.values(state.warnings || {}).filter(Boolean).length;
   if (state.syncing) el.textContent = 'Sincronizzazione calendari…';
+  else if (warns && !errs) el.textContent = '⚠️ Un calendario mostra solo “Busy”: apri le impostazioni';
   else if (errs) el.textContent = `⚠️ ${errs} calendario/i non raggiungibili · apri le impostazioni`;
   else if (state.syncedAt) el.textContent = `Aggiornato alle ${fmtTime(state.syncedAt)}`;
   else el.textContent = '';
@@ -531,9 +533,23 @@ function bind() {
     $('#calAddBtn').disabled = true;
     try {
       const r = await api.testCalendar(url);
-      const name = $('#calName').value.trim() || r.name || 'Calendario';
-      state.data = await api.saveItem('calendars', { id: uid(), name, url, color: $('#calColor').value, enabled: true });
-      test.className = 'cal-test ok'; test.textContent = `✓ “${name}” aggiunto · ${r.count} eventi trovati`;
+      let msg;
+      if (r.sameAs) {
+        // stesso calendario Google già presente (es. link pubblico): aggiorna il link invece di duplicarlo
+        const old = state.data.calendars.find((c) => c.id === r.sameAs.id);
+        state.data = await api.saveItem('calendars', { ...old, url, enabled: true });
+        msg = `✓ Link di “${old.name}” aggiornato · ${r.count} eventi trovati`;
+      } else {
+        const name = $('#calName').value.trim() || r.name || 'Calendario';
+        state.data = await api.saveItem('calendars', { id: uid(), name, url, color: $('#calColor').value, enabled: true });
+        msg = `✓ “${name}” aggiunto · ${r.count} eventi trovati`;
+      }
+      if (r.busyOnly) {
+        test.className = 'cal-test err';
+        test.textContent = msg + (r.isPublic
+          ? '. Attenzione: questo link pubblico mostra solo “Busy”. Per vedere i titoli usa l\'“Indirizzo segreto in formato iCal”.'
+          : '. Attenzione: il calendario è condiviso solo come libero/occupato.');
+      } else { test.className = 'cal-test ok'; test.textContent = msg; }
       $('#calName').value = ''; $('#calUrl').value = '';
       $('#calColor').value = CAL_COLORS[state.data.calendars.length % CAL_COLORS.length];
       renderCalList();
@@ -578,7 +594,7 @@ async function init() {
   const s = state.data.settings;
   applyAccent(s.accent || '#7c5cff', s.accent2 || '#22d3ee');
   const cal = await api.getEvents();
-  Object.assign(state, { events: cal.events, errors: cal.errors, syncing: cal.syncing });
+  Object.assign(state, { events: cal.events, errors: cal.errors, warnings: cal.warnings || {}, syncing: cal.syncing });
   bind();
   initFeatures();
   initFeatures2();
@@ -588,7 +604,7 @@ async function init() {
   api.on('data:changed', (d) => { state.data = d; renderTasks(); renderNotes(); renderCalendar(); renderAgenda(); });
   api.on('ui:event', (key) => { const ev = state.events.find((x) => x.uid + '|' + x.start === key); if (ev) { setTab('cal'); openEvent(ev); } });
   api.on('calendars:status', (p) => {
-    if ('events' in p) { state.events = p.events; state.errors = p.errors; state.syncedAt = p.syncedAt; }
+    if ('events' in p) { state.events = p.events; state.errors = p.errors; state.warnings = p.warnings || {}; state.syncedAt = p.syncedAt; }
     state.syncing = p.syncing;
     renderCalendar(); renderAgenda(); tickClock(); setStatus();
     if (!$('#settingsModal').hidden) renderCalList();

@@ -413,3 +413,12 @@ body.dragging .day, body.dragging .wk-col, body.dragging .wk-day { outline: 1px 
 .bars, .bars * { stroke: none; }
 .bars .axis { stroke: rgba(127,127,127,.3); stroke-width: 1; }
 .bars text { font-family: inherit; }
+
+/* ---------- Link di prenotazione ---------- */
+.book-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; -webkit-app-region: no-drag; }
+.book-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; border-radius: 999px; font-size: 12px; background: var(--card); border: 1px solid var(--border); max-width: 100%; }
+.book-chip button { border: 0; border-radius: 999px; padding: 3px 9px; font-size: 11.5px; font-weight: 600; background: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--text); }
+.book-chip button[data-act="open"] { background: transparent; padding: 3px 6px; }
+.book-chip button:hover { filter: brightness(1.2); }
+.book-add { grid-template-columns: 1fr; }
+.book-add #bookUrl { grid-row: auto; }

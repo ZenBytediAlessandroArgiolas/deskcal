@@ -37,6 +37,7 @@
         <div class="nc-bottom"><span class="nc-when" id="ncWhen"></span><span class="nc-count" id="ncCount"></span></div>
         <div class="nc-bar"><i id="ncBar"></i></div>
       </div>
+      <div class="book-row" id="bookRow" hidden></div>
     </section>
 
     <nav class="tabs" role="tablist">
@@ -267,6 +268,22 @@
       </div>
       <label class="check"><input type="checkbox" id="setAtStart" /> Avvisa anche quando l'evento inizia</label>
       <button class="ghost" id="testNotif">Prova una notifica</button>
+
+      <h3>Link di prenotazione</h3>
+      <p class="hint">Il link che mandi ai clienti per prenotare una consulenza. Lo copi con un clic dal widget e le prenotazioni arrivano nel calendario.
+        <a href="#" id="bookHowto">Come lo creo gratis con Google Calendar?</a></p>
+      <div class="howto" id="bookHowtoBox" hidden>
+        1. Apri <a href="#" data-url="https://calendar.google.com/calendar/u/0/appointments">Google Calendar</a> → <b>Crea</b> → <b>Programma di appuntamenti</b> (o “Pagina di prenotazione”).<br/>
+        2. Scegli durata (es. 30 min), giorni e orari disponibili, il calendario “Consulenze” e, se vuoi, il link Meet automatico.<br/>
+        3. Salva → <b>Condividi</b> → copia il link della pagina di prenotazione e incollalo qui sotto.<br/>
+        Google controlla da solo i tuoi impegni, evita le sovrapposizioni e manda la conferma al cliente. Va bene anche un link di Microsoft Bookings, Calendly o simili.
+      </div>
+      <ul class="cal-list" id="bookList"></ul>
+      <form class="cal-add book-add" id="bookForm" autocomplete="off">
+        <input id="bookName" placeholder="Nome (es. Consulenza 30 min)" maxlength="60" />
+        <input id="bookUrl" placeholder="https://calendar.app.google/…" required />
+        <button class="primary">Aggiungi link</button>
+      </form>
 
       <h3>Widget e desktop</h3>
       <p class="hint">Apri agenda, note e Pomodoro come piccole finestre separate da sistemare dove vuoi sul desktop.</p>

@@ -42,7 +42,8 @@ function friendlyError(url, status) {
 async function fetchCalendar(cal, from, to) {
   const url = normalizeUrl(cal.url);
   const res = await fetch(url, {
-    headers: { 'User-Agent': 'DeskCal/0.1', Accept: 'text/calendar, */*' },
+    headers: { 'User-Agent': 'DeskCal', Accept: 'text/calendar, */*', 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+    cache: 'no-store',
     signal: AbortSignal.timeout(30000),
   });
   if (!res.ok) throw new Error(friendlyError(url, res.status));
@@ -117,4 +118,16 @@ function lastCalendarName(url) {
   return names.get(normalizeUrl(url)) || null;
 }
 
-module.exports = { fetchCalendar, lastCalendarName, normalizeUrl };
+// ID del calendario Google contenuto nel link (uguale per link pubblico e segreto)
+function googleCalId(url) {
+  const m = normalizeUrl(url).match(/calendar\.google\.com\/calendar\/ical\/([^/]+)\/(public|private[^/]*)\//i);
+  return m ? decodeURIComponent(m[1]).toLowerCase() : null;
+}
+function isPublicGoogle(url) { return /calendar\.google\.com\/calendar\/ical\/[^/]+\/public\//i.test(normalizeUrl(url)); }
+
+// Il link mostra solo "occupato" (Google: "Mostra solo disponibilità, nascondi dettagli")
+function busyOnly(events) {
+  return events.length > 0 && events.every((e) => /^(busy|occupato|occupata|non disponibile)$/i.test(e.title.trim()));
+}
+
+module.exports = { fetchCalendar, lastCalendarName, normalizeUrl, googleCalId, isPublicGoogle, busyOnly };

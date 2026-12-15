@@ -323,6 +323,7 @@ function send(channel, payload) {
 // ---------- Calendari ----------
 let lastEvents = [];
 let lastErrors = {};
+let lastWarnings = {};
 let syncing = false;
 
 async function syncCalendars(force = false) {
@@ -342,15 +343,21 @@ async function syncCalendars(force = false) {
         if (!acc) throw new Error('Account Google non più collegato');
         evs = await google.fetchEvents(acc, data.settings, c, from, to);
       } else evs = await calendars.fetchCalendar(c, from, to);
-      return { id: c.id, events: evs, error: null };
+      const warning = calendars.busyOnly(evs)
+        ? (calendars.isPublicGoogle(c.url)
+          ? 'Questo link pubblico mostra solo “Busy”: usa l\'“Indirizzo segreto in formato iCal” per vedere titoli e dettagli.'
+          : 'Il calendario è condiviso solo come libero/occupato: i titoli degli eventi non sono visibili.')
+        : null;
+      return { id: c.id, events: evs, error: null, warning };
     } catch (err) {
       return { id: c.id, events: [], error: String(err.message || err) };
     }
   }));
   lastEvents = results.flatMap((r) => r.events).sort((a, b) => a.start - b.start);
   lastErrors = Object.fromEntries(results.map((r) => [r.id, r.error]));
+  lastWarnings = Object.fromEntries(results.map((r) => [r.id, r.warning || null]));
   syncing = false;
-  const payload = { events: lastEvents, errors: lastErrors, syncedAt: Date.now(), syncing: false };
+  const payload = { events: lastEvents, errors: lastErrors, warnings: lastWarnings, syncedAt: Date.now(), syncing: false };
   send('calendars:status', payload);
   return payload;
 }
@@ -502,12 +509,15 @@ ipcMain.handle('google:removeAccount', async (_e, accountId) => {
 });
 ipcMain.handle('settings:set', (_e, patch) => applySettings(patch));
 ipcMain.handle('calendars:sync', () => syncCalendars(true));
-ipcMain.handle('calendars:get', () => ({ events: lastEvents, errors: lastErrors, syncing }));
+ipcMain.handle('calendars:get', () => ({ events: lastEvents, errors: lastErrors, warnings: lastWarnings, syncing }));
 ipcMain.handle('calendars:test', async (_e, url) => {
   const now = new Date();
   const evs = await calendars.fetchCalendar({ id: 'test', url, color: '#fff', name: 'test' },
     new Date(now.getFullYear(), now.getMonth() - 1, 1), new Date(now.getFullYear(), now.getMonth() + 3, 1));
-  return { count: evs.length, name: calendars.lastCalendarName(url) };
+  const gid = calendars.googleCalId(url);
+  const same = gid ? store.get().calendars.find((c) => c.url && calendars.googleCalId(c.url) === gid) : null;
+  return { count: evs.length, name: calendars.lastCalendarName(url), busyOnly: calendars.busyOnly(evs), isPublic: calendars.isPublicGoogle(url),
+    sameAs: same ? { id: same.id, name: same.name, isPublic: calendars.isPublicGoogle(same.url) } : null };
 });
 ipcMain.on('win:minimize', () => win && win.hide());
 ipcMain.on('win:openExternal', (_e, url) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); });
